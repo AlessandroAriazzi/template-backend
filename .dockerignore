@@ -1,0 +1,45 @@
+# Git
+.git
+.gitignore
+.dockerignore
+
+# Secrets / env — MAI nell'immagine
+.env
+.env.*
+*service-account*.json
+*firebase*.json
+*-key.json
+*credentials*.json
+
+# Python cache / artifacts
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+.venv
+venv
+
+# Test / tooling / docs — non servono a runtime
+tests/
+scripts/
+*.md
+*.sh
+
+# IaC / config — non servono a runtime
+configurations/
+.terraform/
+*.tfstate*
+backend.hcl
+
+# OS
+.DS_Store
+
+# NOTA: migrations/ (env.py + versions/*.py) RESTANO nell'immagine —
+#       il Cloud Run Job di migrazione esegue `alembic upgrade head`.
+# NOTA: pyproject.toml + uv.lock RESTANO — servono a `uv sync --frozen`.

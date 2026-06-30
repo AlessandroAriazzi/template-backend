@@ -1,0 +1,38 @@
+# Controlla cosa viene caricato su Cloud Build da `gcloud builds submit`.
+# Docker applica poi .dockerignore sopra il contesto caricato.
+
+# Git
+.git
+.gitignore
+
+# Secrets / env — MAI caricati su Cloud Build
+.env
+.env.*
+*service-account*.json
+*firebase*.json
+*-key.json
+*credentials*.json
+
+# Python cache / artifacts
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+.venv
+venv
+
+# Test / IaC — non servono al build dell'immagine
+tests/
+configurations/
+*.tfstate*
+backend.hcl
+
+# OS
+.DS_Store
+
+# NOTA: pyproject.toml, uv.lock, migrations/, src/, main.py RESTANO — servono al build.

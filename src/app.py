@@ -1,0 +1,81 @@
+import logging
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+
+from src.api.router import api_router
+from src.config.database import engine
+from src.config.firebase import initialize_firebase
+from src.config.settings import settings
+from src.core.exception_handlers import app_error_handler
+from src.core.exceptions import AppError
+from src.core.middleware import RequestLoggingMiddleware
+
+logger = structlog.get_logger()
+
+
+def _configure_logging() -> None:
+    shared_processors = [
+        structlog.contextvars.merge_contextvars,
+        structlog.processors.add_log_level,
+        structlog.processors.TimeStamper(fmt="iso"),
+    ]
+    if settings.is_production():
+        processors = shared_processors + [structlog.processors.JSONRenderer()]
+    else:
+        processors = shared_processors + [structlog.dev.ConsoleRenderer()]
+
+    structlog.configure(
+        processors=processors,
+        wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
+        context_class=dict,
+        logger_factory=structlog.PrintLoggerFactory(),
+    )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    _configure_logging()
+    initialize_firebase()
+    logger.info("app.startup", environment=settings.ENVIRONMENT)
+
+    async with engine.connect() as conn:
+        await conn.execute(text("SELECT 1"))
+    logger.info("app.startup.db_ok")
+
+    yield
+
+    await engine.dispose()
+    logger.info("app.shutdown")
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="Backend API",
+        version="1.0.0",
+        docs_url="/docs" if not settings.is_production() else None,
+        redoc_url="/redoc" if not settings.is_production() else None,
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.ALLOWED_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.add_middleware(RequestLoggingMiddleware)
+
+    app.add_exception_handler(AppError, app_error_handler)
+
+    app.include_router(api_router)
+
+    @app.get("/health")
+    async def health() -> dict:
+        return {"status": "ok", "environment": settings.ENVIRONMENT}
+
+    return app

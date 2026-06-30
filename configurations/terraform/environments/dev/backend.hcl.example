@@ -1,0 +1,4 @@
+# Config backend GCS — passato a: terraform init -backend-config=backend.hcl
+# Copia in backend.hcl e sostituisci il nome bucket col tuo progetto.
+# Il bucket va creato PRIMA (con versioning) — vedi bootstrap_state.sh.
+bucket = "your-project-id-tfstate"
