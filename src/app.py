@@ -1,8 +1,11 @@
 import logging
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import structlog
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
@@ -10,7 +13,11 @@ from src.api.router import api_router
 from src.config.database import engine
 from src.config.firebase import initialize_firebase
 from src.config.settings import settings
-from src.core.exception_handlers import app_error_handler
+from src.core.exception_handlers import (
+    app_error_handler,
+    unhandled_error_handler,
+    validation_error_handler,
+)
 from src.core.exceptions import AppError
 from src.core.middleware import RequestLoggingMiddleware
 
@@ -18,15 +25,15 @@ logger = structlog.get_logger()
 
 
 def _configure_logging() -> None:
-    shared_processors = [
+    shared_processors: list[Any] = [
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,
         structlog.processors.TimeStamper(fmt="iso"),
     ]
     if settings.is_production():
-        processors = shared_processors + [structlog.processors.JSONRenderer()]
+        processors = [*shared_processors, structlog.processors.JSONRenderer()]
     else:
-        processors = shared_processors + [structlog.dev.ConsoleRenderer()]
+        processors = [*shared_processors, structlog.dev.ConsoleRenderer()]
 
     structlog.configure(
         processors=processors,
@@ -37,7 +44,7 @@ def _configure_logging() -> None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     _configure_logging()
     initialize_firebase()
     logger.info("app.startup", environment=settings.ENVIRONMENT)
@@ -70,12 +77,16 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(RequestLoggingMiddleware)
 
-    app.add_exception_handler(AppError, app_error_handler)
+    # Gli handler accettano sottotipi specifici di Exception: Starlette li tipizza come
+    # Exception generica, da cui gli ignore mirati.
+    app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(Exception, unhandled_error_handler)
 
     app.include_router(api_router)
 
     @app.get("/health")
-    async def health() -> dict:
+    async def health() -> dict[str, str]:
         return {"status": "ok", "environment": settings.ENVIRONMENT}
 
     return app

@@ -10,7 +10,7 @@ definitions:
     uv: ~/.cache/uv
   steps:
     - step: &run-tests
-        name: Tests
+        name: Lint, Typecheck & Tests
         caches:
           - uv
         script:
@@ -18,6 +18,10 @@ definitions:
           # --frozen: usa esattamente uv.lock (fallisce se non sincronizzato).
           # Installa anche il gruppo dev (pytest, ruff, mypy...).
           - uv sync --frozen
+          # Quality gate: lint + format + type prima dei test.
+          - uv run ruff check src/ tests/
+          - uv run ruff format --check src/ tests/
+          - uv run mypy src/
           - uv run pytest -v --tb=short
 
     - step: &build-push

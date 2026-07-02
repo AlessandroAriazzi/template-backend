@@ -1,7 +1,8 @@
 # Operazioni GCP — Guida Operativa
 
 Questa guida documenta come configurare, inizializzare e deployare il backend su GCP.
-Copre l'intera catena operativa: Terraform → `init_secrets.sh` → `deploy_dev.sh` / `deploy_prod.sh`.
+Copre l'intera catena operativa: Terraform → `init_secrets.sh` → `deploy_dev.sh` (dev) e
+pipeline CI/CD Bitbucket (prod).
 
 ---
 
@@ -11,7 +12,7 @@ Copre l'intera catena operativa: Terraform → `init_secrets.sh` → `deploy_dev
 2. [Terraform — Struttura e configurazione](#2-terraform--struttura-e-configurazione)
 3. [init_secrets.sh — Setup iniziale](#3-init_secretssh--setup-iniziale)
 4. [deploy_dev.sh — Deploy development](#4-deploy_devsh--deploy-development)
-5. [deploy_prod.sh — Deploy production](#5-deploy_prodsh--deploy-production)
+5. [Deploy production — Pipeline CI/CD](#5-deploy-production--pipeline-cicd)
 6. [Flusso completo — primo setup](#6-flusso-completo--primo-setup)
 7. [Troubleshooting](#7-troubleshooting)
 
@@ -68,7 +69,7 @@ Per eseguire `terraform apply` e `init_secrets.sh` l'account gcloud deve avere s
 ### Struttura directory
 
 ```
-terraform/
+configurations/terraform/
 ├── modules/
 │   └── backend-infra/          # Modulo riusabile — non modificare direttamente
 │       ├── main.tf             # Risorse GCP (Cloud SQL, VPC, SA, Secrets, AR, GCS)
@@ -103,7 +104,7 @@ Tutte le risorse seguono la convenzione `{tipo}-{app_name}-{environment}`:
 
 ### Variabili configurabili (terraform.tfvars)
 
-#### Variabili dev (`terraform/environments/dev/terraform.tfvars`)
+#### Variabili dev (`configurations/terraform/environments/dev/terraform.tfvars`)
 
 | Variabile | Tipo | Obbligatorio | Default modulo | Descrizione |
 |---|---|---|---|---|
@@ -115,7 +116,7 @@ Tutte le risorse seguono la convenzione `{tipo}-{app_name}-{environment}`:
 | `office_ip` | string | no | `""` | IP ufficio per whitelist Cloud SQL (es. `203.0.113.10`) |
 | `attachments_bucket_name` | string | no | `""` | Nome bucket GCS allegati — vuoto = non creato |
 
-#### Variabili prod (`terraform/environments/prod/terraform.tfvars`)
+#### Variabili prod (`configurations/terraform/environments/prod/terraform.tfvars`)
 
 | Variabile | Tipo | Obbligatorio | Default | Descrizione |
 |---|---|---|---|---|
@@ -161,7 +162,7 @@ Lo stato è quindi sempre remoto e con lock nativo GCS.
 
 ```bash
 # Crea bucket dedicato allo stato (con versioning + uniform access + no public)
-cd terraform
+cd configurations/terraform
 bash bootstrap_state.sh your-project-id europe-west1
 
 # Imposta il bucket e inizializza
@@ -188,14 +189,14 @@ Gli output sono letti automaticamente da `init_secrets.sh` e dai deploy script �
 | Output | Usato da | Contenuto |
 |---|---|---|
 | `instance_name` | `init_secrets.sh` | Nome istanza Cloud SQL (es. `sqldb-myapp-dev`) |
-| `instance_connection_name` | `init_secrets.sh`, `deploy_dev.sh`, `deploy_prod.sh` | Connection name formato `PROJECT:REGION:INSTANCE` |
+| `instance_connection_name` | `init_secrets.sh`, `deploy_dev.sh`, pipeline CI/CD | Connection name formato `PROJECT:REGION:INSTANCE` |
 | `service_account_email` | `init_secrets.sh` | Email SA Cloud Run |
-| `artifact_registry_url` | `deploy_dev.sh`, `deploy_prod.sh` | URL base AR (`REGION-docker.pkg.dev/PROJECT/REPO`) |
-| `app_name` | `deploy_dev.sh`, `deploy_prod.sh` | Nome app — costruisce `SERVICE_NAME` |
-| `region` | `deploy_dev.sh`, `deploy_prod.sh` | Regione GCP |
-| `project_id` | `deploy_dev.sh`, `deploy_prod.sh` | ID progetto |
-| `vpc_name` | `deploy_prod.sh` | Nome VPC (solo prod) |
-| `subnet_name` | `deploy_prod.sh` | Nome subnet (solo prod) |
+| `artifact_registry_url` | `deploy_dev.sh`, pipeline CI/CD (prod) | URL base AR (`REGION-docker.pkg.dev/PROJECT/REPO`) |
+| `app_name` | `deploy_dev.sh`, pipeline CI/CD (prod) | Nome app — costruisce `SERVICE_NAME` |
+| `region` | `deploy_dev.sh`, pipeline CI/CD (prod) | Regione GCP |
+| `project_id` | `deploy_dev.sh`, pipeline CI/CD (prod) | ID progetto |
+| `vpc_name` | config prod (solo prod) | Nome VPC (solo prod) |
+| `subnet_name` | config prod (solo prod) | Nome subnet (solo prod) |
 | `db_user_iam` | — | Nome utente PostgreSQL IAM (solo prod) |
 | `attachments_bucket_name` | app | Nome bucket allegati (null se non abilitato) |
 
@@ -247,12 +248,12 @@ In Cloud Run la firma avviene automaticamente tramite le credenziali del SA — 
 
 ```bash
 # Prima volta (o dopo aver modificato terraform.tfvars)
-terraform -chdir=terraform/environments/dev init
-terraform -chdir=terraform/environments/dev plan
-terraform -chdir=terraform/environments/dev apply
+terraform -chdir=configurations/terraform/environments/dev init
+terraform -chdir=configurations/terraform/environments/dev plan
+terraform -chdir=configurations/terraform/environments/dev apply
 
 # Verificare gli output dopo apply
-terraform -chdir=terraform/environments/dev output
+terraform -chdir=configurations/terraform/environments/dev output
 ```
 
 ---
@@ -266,8 +267,8 @@ terraform -chdir=terraform/environments/dev output
 ### Uso
 
 ```bash
-ENVIRONMENT=dev  bash scripts/init_secrets.sh
-ENVIRONMENT=prod bash scripts/init_secrets.sh
+ENVIRONMENT=dev  bash configurations/init_secrets.sh
+ENVIRONMENT=prod bash configurations/init_secrets.sh
 ```
 
 ### Cosa fa, step by step
@@ -275,9 +276,9 @@ ENVIRONMENT=prod bash scripts/init_secrets.sh
 #### Step 1 — Legge output Terraform
 
 ```bash
-INSTANCE_NAME=$(terraform -chdir="terraform/environments/${ENVIRONMENT}" output -raw instance_name)
-INSTANCE_CONNECTION_NAME=$(terraform -chdir="terraform/environments/${ENVIRONMENT}" output -raw instance_connection_name)
-SA_EMAIL=$(terraform -chdir="terraform/environments/${ENVIRONMENT}" output -raw service_account_email)
+INSTANCE_NAME=$(terraform -chdir="configurations/terraform/environments/${ENVIRONMENT}" output -raw instance_name)
+INSTANCE_CONNECTION_NAME=$(terraform -chdir="configurations/terraform/environments/${ENVIRONMENT}" output -raw instance_connection_name)
+SA_EMAIL=$(terraform -chdir="configurations/terraform/environments/${ENVIRONMENT}" output -raw service_account_email)
 ```
 
 Se `terraform apply` non è stato completato, lo script esce con errore esplicito.
@@ -443,7 +444,7 @@ Ogni volta che si vuole deployare una nuova versione del codice in development. 
 ### Uso
 
 ```bash
-bash scripts/deploy_dev.sh
+bash configurations/deploy_dev.sh
 ```
 
 Nessun placeholder da modificare — la configurazione viene letta automaticamente da `terraform output`.
@@ -451,7 +452,7 @@ Nessun placeholder da modificare — la configurazione viene letta automaticamen
 ### Come legge la configurazione
 
 ```bash
-TERRAFORM_DIR="terraform/environments/dev"
+TERRAFORM_DIR="configurations/terraform/environments/dev"
 
 PROJECT_ID=$(terraform -chdir="${TERRAFORM_DIR}" output -raw project_id)
 REGION=$(terraform -chdir="${TERRAFORM_DIR}" output -raw region)
@@ -474,7 +475,10 @@ uv sync --frozen
 uv run pytest -v --tb=short
 ```
 
-I test usano mock completi — nessun Cloud SQL richiesto. Se i test falliscono lo script si ferma (`set -euo pipefail`) prima di fare qualsiasi chiamata GCP.
+`deploy_dev.sh` esegue solo `pytest` (lint + `mypy` sono nella pipeline CI, non qui). I test
+unit (mock) girano senza Cloud SQL; gli integration test (`test_router.py`) richiedono Cloud
+SQL dev. Se i test falliscono lo script si ferma (`set -euo pipefail`) prima di qualsiasi
+chiamata GCP.
 
 #### Step 2 — Abilita API GCP
 
@@ -561,125 +565,54 @@ In alternativa, la migrazione dev può essere inclusa in una pipeline CI/CD sepa
 
 ---
 
-## 5. `deploy_prod.sh` — Deploy production
+## 5. Deploy production — Pipeline CI/CD
 
-### Quando usarlo
+In produzione **non esiste uno script di deploy**: il deploy avviene tramite la **pipeline
+Bitbucket** su ogni merge in `main`. Dettaglio completo in [CICD_PIPELINE.md](CICD_PIPELINE.md);
+setup iniziale in [SETUP_PROD.md](SETUP_PROD.md).
 
-Per ogni release in produzione. Richiede working tree git pulito.
+### Cosa fa la pipeline (su merge in `main`)
 
-### Uso
+Definita in `bitbucket-pipelines.yml`:
 
-```bash
-bash scripts/deploy_prod.sh
-```
+1. **Lint, Typecheck & Tests** — `ruff check` + `ruff format --check` + `mypy src/` + `pytest`.
+   Blocca il deploy se qualcosa fallisce.
+2. **Build & Push** — build con Cloud Build, immagine taggata `:${GIT_SHA}` (SHA commit corto)
+   + alias `:latest`.
+3. **Database Migration** — aggiorna l'immagine del Cloud Run Job e lo esegue:
+   `gcloud run jobs update ${MIGRATION_JOB} --image=...:${GIT_SHA}` → `gcloud run jobs execute --wait`.
+   Se la migration fallisce, il deploy si ferma.
+4. **Deploy Cloud Run** — `gcloud run deploy ${SERVICE_NAME} --image=...:${GIT_SHA}`.
 
-### Differenze chiave rispetto a dev
+Il tag SHA è deterministico: sai esattamente quale codice è in produzione e puoi rollbackare a
+un commit preciso.
 
-| Aspetto | Dev | Prod |
+### Configurazione persistente (impostata una volta)
+
+La pipeline si limita a **sostituire l'immagine** del servizio e del job. Rete, secret e
+autenticazione IAM sono stabiliti al primo setup (Terraform + `init_secrets.sh` + creazione del
+migration job) e **persistono** tra un deploy e l'altro:
+
+- **Direct VPC Egress** (`--network` / `--subnet` / `--vpc-egress=private-ranges-only`): il
+  traffico verso Cloud SQL (IP privato) passa dalla VPC.
+- **IAM Database Auth a runtime**: il servizio usa `DB_USER=prod-db-user-iam` **senza
+  password** — il token IAM è generato dal Cloud SQL Python Connector. Le **migration** usano
+  invece le credenziali **owner** (con password), non IAM.
+- **Secret** iniettati da Secret Manager (`--set-secrets`).
+- `--min-instances=1` (nessun cold start); `--ingress=all` — la sicurezza è a livello app via
+  verifica del Firebase JWT nel middleware FastAPI.
+
+### Differenze chiave dev vs prod
+
+| Aspetto | Dev (`deploy_dev.sh`) | Prod (pipeline CI/CD) |
 |---|---|---|
-| Tag immagine | `:latest` | `:${GIT_SHA}` (SHA commit corto) |
-| Working tree | Non verificato | Deve essere pulito (git diff) |
-| Conferma | Nessuna | Conferma interattiva richiesta |
+| Trigger | Manuale | Merge in `main` |
+| Tag immagine | `:latest` | `:${GIT_SHA}` + alias `:latest` |
 | Connessione DB | `--add-cloudsql-instances` (sidecar) | Direct VPC Egress (`--network`, `--subnet`) |
-| Autenticazione | `--allow-unauthenticated` | `--allow-unauthenticated` (sicurezza via Firebase JWT) |
-| Ingress | `all` (default) | `all` |
+| Autenticazione DB app | Password (`db-user-app`) | IAM token (`db-user-iam`, nessuna password) |
 | Bucket Cloud Build | Regionale | Dual-region EU |
 | Min instances | 0 (scale-to-zero) | 1 (no cold start) |
-| Secret DB app | `db-user-app` + `db-password-app` | `db-user-iam` (nessuna password) |
-
-### Step-by-step
-
-#### Step 0 — Verifica working tree e conferma
-
-```bash
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  echo "❌ Ci sono modifiche non committate."
-  exit 1
-fi
-
-GIT_SHA=$(git rev-parse --short HEAD)
-
-read -rp "⚠️  Stai deployando in PRODUZIONE. Conferma (s/N): " confirm
-[[ "${confirm}" != "s" && "${confirm}" != "S" ]] && exit 0
-```
-
-Il tag SHA è deterministico: sai esattamente quale codice è in produzione e puoi rollbackare.
-
-#### Step 1 — Abilita API GCP
-
-Identico a dev.
-
-#### Step 2 — Crea bucket Cloud Build dual-region EU
-
-```bash
-gsutil mb -p "${PROJECT_ID}" -l eu "${CLOUDBUILD_BUCKET}"
-```
-
-`-l eu` crea un bucket dual-region (europe-west1 + europe-west4) — resilienza geografica per gli artefatti build.
-
-#### Step 3 — Crea repository Artifact Registry (se non esiste)
-
-Il repository si chiama `backend-{app_name}-prod` — separato da dev, nessuna collisione di tag.
-
-#### Step 4 — Build con tag SHA + alias latest
-
-```bash
-gcloud builds submit --tag="${IMAGE_NAME}:${GIT_SHA}" ...
-
-# Aggiunge alias :latest sull'immagine già pushata (non ri-builda)
-gcloud artifacts docker tags add \
-  "${IMAGE_NAME}:${GIT_SHA}" \
-  "${IMAGE_NAME}:latest"
-```
-
-Il deploy usa sempre il tag SHA. Il tag `:latest` è un alias leggibile per riferimento rapido — non viene usato nel deploy.
-
-#### Step 5 — Migrazione database (Cloud Run Job)
-
-Il Job si chiama `migration-job-prod`. La differenza principale rispetto a dev è la connessione via Direct VPC Egress invece di Cloud SQL sidecar:
-
-```bash
-gcloud run jobs create migration-job-prod \
-  --image="${IMAGE_NAME}:${GIT_SHA}" \
-  --command="alembic" --args="upgrade,head" \
-  --service-account="$(gcloud secrets versions access latest --secret=prod-cloudrun-sa-email)" \
-  --network="projects/${PROJECT_ID}/global/networks/${VPC_NAME}" \
-  --subnet="projects/${PROJECT_ID}/regions/${REGION}/subnetworks/${SUBNET_NAME}" \
-  --vpc-egress=private-ranges-only \
-  --set-env-vars=ENVIRONMENT=production \
-  --set-secrets=PROJECT_ID=prod-project-id:latest,...,DB_USER=prod-db-user-owner:latest,DB_PASS=prod-db-password-owner:latest \
-  --memory=512Mi --cpu=1 --max-retries=0 --task-timeout=600s
-```
-
-Il job migrazione usa le credenziali **owner** (con password) anche in prod — l'IAM auth è per l'utente app runtime, non per le migration.
-
-#### Step 6 — Deploy Cloud Run
-
-```bash
-gcloud run deploy "backend-${APP_NAME}-prod" \
-  --image="${IMAGE_NAME}:${GIT_SHA}" \
-  --allow-unauthenticated \
-  --service-account="$(gcloud secrets versions access latest --secret=prod-cloudrun-sa-email)" \
-  --network="projects/${PROJECT_ID}/global/networks/${VPC_NAME}" \
-  --subnet="projects/${PROJECT_ID}/regions/${REGION}/subnetworks/${SUBNET_NAME}" \
-  --vpc-egress=private-ranges-only \
-  --ingress=all \
-  --set-env-vars=ENVIRONMENT=production \
-  --set-secrets=\
-PROJECT_ID=prod-project-id:latest,\
-INSTANCE_CONNECTION_NAME=prod-instance-connection:latest,\
-DB_NAME=prod-db-name:latest,\
-DB_USER=prod-db-user-iam:latest \
-  --memory=1Gi --cpu=1 \
-  --min-instances=1 --max-instances=10 \
-  --timeout=300 --port=8080 --concurrency=80
-```
-
-**Punti chiave:**
-- `--vpc-egress=private-ranges-only`: il traffico verso Cloud SQL (IP privato) passa dalla VPC; il traffico verso internet esce normalmente
-- `--ingress=all`: il servizio è raggiungibile da internet — necessario per chiamate dirette da browser (webapp su Firebase Hosting). La sicurezza è gestita a livello applicativo tramite verifica del Firebase JWT nel middleware FastAPI
-- `DB_USER=prod-db-user-iam:latest`: il nome utente IAM viene letto dal secret, ma non c'è password — l'autenticazione avviene tramite token IAM generato automaticamente dal Cloud SQL Python Connector
-- `--min-instances=1`: un'istanza sempre attiva, nessun cold start per il primo request
+| Migrazione | Manuale (`alembic upgrade head`) | Cloud Run Job in pipeline |
 
 ### Rollback
 
@@ -713,54 +646,55 @@ gcloud run deploy "backend-${APP_NAME}-prod" \
 
 ```bash
 # 1. Configura terraform.tfvars
-nano terraform/environments/dev/terraform.tfvars
+nano configurations/terraform/environments/dev/terraform.tfvars
 # Imposta: project_id, app_name, db_name
 
 # 2. Crea bucket tfstate (con versioning) e configura backend.hcl
-cd terraform && bash bootstrap_state.sh your-project-id europe-west1 && cd -
-cp terraform/environments/dev/backend.hcl.example terraform/environments/dev/backend.hcl
+cd configurations/terraform && bash bootstrap_state.sh your-project-id europe-west1 && cd -
+cp configurations/terraform/environments/dev/backend.hcl.example terraform/environments/dev/backend.hcl
 # Imposta bucket = "your-project-id-tfstate" in backend.hcl
 
 # 3. Inizializza e applica Terraform
-terraform -chdir=terraform/environments/dev init -backend-config=backend.hcl
-terraform -chdir=terraform/environments/dev plan
-terraform -chdir=terraform/environments/dev apply
+terraform -chdir=configurations/terraform/environments/dev init -backend-config=backend.hcl
+terraform -chdir=configurations/terraform/environments/dev plan
+terraform -chdir=configurations/terraform/environments/dev apply
 
 # 4. Setup iniziale secret e utenti DB (una tantum)
-ENVIRONMENT=dev bash scripts/init_secrets.sh
+ENVIRONMENT=dev bash configurations/init_secrets.sh
 
 # 5. Primo deploy
-bash scripts/deploy_dev.sh
+bash configurations/deploy_dev.sh
 ```
 
 ### Setup prod
 
 ```bash
 # 1. Configura terraform.tfvars
-nano terraform/environments/prod/terraform.tfvars
+nano configurations/terraform/environments/prod/terraform.tfvars
 # Imposta: project_id, app_name, db_name, subnet_range
 
 # 2. Crea bucket tfstate (obbligatorio per prod, con versioning) e configura backend.hcl
-cd terraform && bash bootstrap_state.sh your-project-id-prod europe-west1 && cd -
-cp terraform/environments/prod/backend.hcl.example terraform/environments/prod/backend.hcl
+cd configurations/terraform && bash bootstrap_state.sh your-project-id-prod europe-west1 && cd -
+cp configurations/terraform/environments/prod/backend.hcl.example terraform/environments/prod/backend.hcl
 # Imposta bucket = "your-project-id-prod-tfstate" in backend.hcl
 
 # 3. Inizializza e applica Terraform
-terraform -chdir=terraform/environments/prod init -backend-config=backend.hcl
-terraform -chdir=terraform/environments/prod plan
-terraform -chdir=terraform/environments/prod apply
+terraform -chdir=configurations/terraform/environments/prod init -backend-config=backend.hcl
+terraform -chdir=configurations/terraform/environments/prod plan
+terraform -chdir=configurations/terraform/environments/prod apply
 
 # 4. Setup iniziale secret e utenti DB (una tantum)
-ENVIRONMENT=prod bash scripts/init_secrets.sh
+ENVIRONMENT=prod bash configurations/init_secrets.sh
 
-# 5. Primo deploy
-bash scripts/deploy_prod.sh
+# 5. Configura Bitbucket Pipelines (placeholder + GCLOUD_SA_KEY) — vedi SETUP_PROD.md
+# 6. Primo deploy: merge su main → la pipeline CI/CD builda, migra e deploya
 ```
 
 ### Sequenza obbligatoria
 
 ```
-terraform apply  →  init_secrets.sh  →  deploy_{env}.sh
+# dev:  terraform apply  →  init_secrets.sh  →  deploy_dev.sh
+# prod: terraform apply  →  init_secrets.sh  →  merge su main (pipeline CI/CD)
 ```
 
 **Non saltare init_secrets.sh**: i deploy script leggono i secret da Secret Manager. Se i secret sono vuoti (non popolati da `init_secrets.sh`), il Cloud Run Job e il servizio falliscono all'avvio.
@@ -772,7 +706,7 @@ terraform apply  →  init_secrets.sh  →  deploy_{env}.sh
 ### `❌ Output Terraform non disponibili`
 
 ```
-Esegui prima: terraform -chdir=terraform/environments/dev apply
+Esegui prima: terraform -chdir=configurations/terraform/environments/dev apply
 ```
 
 Terraform apply non è stato completato, oppure si sta eseguendo lo script dalla directory sbagliata. Verificare di essere nella root del repository.
@@ -841,7 +775,7 @@ Error: Resource precondition failed
 In prod, office_ip è obbligatorio quando enable_public_ip = true.
 ```
 
-In `terraform/environments/prod/terraform.tfvars`, `enable_public_ip = true` con `office_ip = ""`. Soluzioni:
+In `configurations/terraform/environments/prod/terraform.tfvars`, `enable_public_ip = true` con `office_ip = ""`. Soluzioni:
 1. Impostare `office_ip = "tuo-ip-pubblico"` (preferibile)
 2. Lasciare `enable_public_ip = false` e usare Cloud SQL Auth Proxy (raccomandato in prod)
 

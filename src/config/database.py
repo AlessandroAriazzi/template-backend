@@ -1,13 +1,18 @@
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 import asyncpg
 from google.cloud.sql.connector import Connector, IPTypes
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from src.config.settings import settings
 
 
-def _build_engine():
+def _build_engine() -> AsyncEngine:
     if settings.LOCAL_DB_URL:
         # Modalità opzionale: PostgreSQL locale
         return create_async_engine(

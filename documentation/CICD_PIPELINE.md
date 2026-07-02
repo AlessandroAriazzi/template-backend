@@ -9,7 +9,8 @@ feature branch → PR verso main-dev → merge → PR verso main → approvazion
 ```
 
 Nessun deploy manuale è necessario per produzione: basta fare merge su `main` con PR approvata.
-Il file `configurations/deploy_prod.sh` rimane disponibile per deploy manuali di emergenza.
+Non esiste uno script di deploy prod: la produzione è **solo** la pipeline su merge in `main`.
+`configurations/deploy_dev.sh` resta per i deploy manuali in **development**.
 
 ---
 
@@ -19,16 +20,17 @@ Il file `configurations/deploy_prod.sh` rimane disponibile per deploy manuali di
 Scatta automaticamente quando si apre o aggiorna una PR con destinazione `main`.
 
 ```
-Step 1: Tests (pytest — mock DB, nessun Cloud SQL richiesto)
+Step 1: Lint, Typecheck & Tests
+        ruff check → ruff format --check → mypy src/ → pytest
 ```
 
-Se i test falliscono, Bitbucket blocca il merge.
+Se un qualsiasi controllo (lint, format, type, test) fallisce, Bitbucket blocca il merge.
 
 ### Pipeline B — Su ogni merge in `main`
 Scatta automaticamente dopo il merge.
 
 ```
-Step 1: Tests
+Step 1: Lint, Typecheck & Tests
 Step 2: Build & Push immagine Docker (tag = SHA commit, es. a1b2c3d)
 Step 3: Database Migration (Cloud Run Job)
 Step 4: Deploy Cloud Run
@@ -67,8 +69,7 @@ alembic upgrade head
 | `bitbucket-pipelines.yml` | Definizione della pipeline |
 | `configurations/ci_gcloud_setup.sh` | Script condiviso: installa gcloud CLI e autentica SA CI/CD (usato dagli step pipeline) |
 | `configurations/deploy_dev.sh` | Deploy manuale ambiente dev (include test, esclude migrazione) |
-| `configurations/deploy_prod.sh` | Deploy manuale di emergenza prod |
-| `pyproject.toml` | Dipendenze dev (`pytest`, `pytest-asyncio`, `pytest-cov`) in `[project.optional-dependencies] dev` |
+| `pyproject.toml` | Dipendenze dev (`pytest`, `ruff`, `mypy`, ...) in `[dependency-groups] dev` |
 | `tests/` | Suite di test |
 | `configurations/terraform/modules/backend-infra/` | Modulo Terraform con SA CI/CD |
 | `configurations/terraform/environments/prod/` | Ambiente prod con `enable_cicd_sa = true` |
@@ -136,30 +137,40 @@ Il merge è possibile solo tramite PR approvata con pipeline verde.
 
 ## Suite di test
 
-I test usano **mock completi** — nessun database reale richiesto in CI.
+Il gate di qualità gira lint + format + type + test:
+
+```bash
+uv run ruff check src/ tests/
+uv run ruff format --check src/ tests/
+uv run mypy src/
+uv run pytest -v --tb=short
+```
+
+Struttura e livelli:
 
 ```
 tests/
   conftest.py                    ← fixture globali
-                                   db / client  → Cloud SQL dev (test locali con DB reale)
-                                   mock_db / client_ci → mock AsyncSession (CI, nessun DB)
+                                   db / client         → Cloud SQL dev reale (integration)
+                                   mock_db / client_ci → mock AsyncSession (senza DB)
   core/
-    test_security.py             ← verify_firebase_token lancia 401 su token invalido
+    test_security.py             ← verify_firebase_token lancia 401 su token invalido (no DB)
   features/
     items/
-      test_router.py             ← CRUD HTTP (usa fixture client)
-      test_service.py            ← ItemService con mock repository (nessun DB)
+      test_router.py             ← CRUD HTTP end-to-end (fixture client → Cloud SQL reale)
+      test_service.py            ← ItemService con mock repository (no DB)
 ```
 
-**Fixture `client_ci`** (usata in CI): fa override di `get_db` con `MagicMock(spec=AsyncSession)`, bypassa completamente Cloud SQL. Nessuna variabile d'ambiente DB necessaria in pipeline.
+**Test senza DB** (`test_service.py`, `test_security.py`): usano `AsyncMock`/`mock_db`, girano
+ovunque senza credenziali.
 
-**Fixture `client`** (test locali): usa `engine` reale, richiede Cloud SQL dev attivo e variabili d'ambiente configurate in `.env`.
+**Test di integrazione** (`test_router.py`): la fixture `client` usa `engine` reale →
+richiede **Cloud SQL dev attivo** e variabili d'ambiente configurate.
 
-Per eseguire i test localmente:
-```bash
-uv sync --frozen
-uv run pytest -v
-```
+> ⚠️ **Gap noto:** lo step `run-tests` della pipeline **non** esegue `ci_gcloud_setup.sh`,
+> quindi non ha accesso a Cloud SQL. Gli integration test che usano `client` non possono
+> girare così: adeguare i test a `client_ci`/`mock_db`, oppure aggiungere l'autenticazione
+> GCP allo step, oppure marcare gli integration test perché girino solo in locale.
 
 Per il report di copertura:
 ```bash

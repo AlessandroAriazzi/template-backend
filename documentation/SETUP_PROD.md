@@ -251,17 +251,14 @@ Il primo deploy avviene tramite pipeline CI/CD:
 # La pipeline esegue i test automaticamente
 
 # Dopo approvazione e merge, la pipeline esegue:
-# Step 1: Tests
+# Step 1: Lint, Typecheck & Tests
 # Step 2: Build & Push Docker (tag = SHA commit)
-# Step 3: Database Migration (crea il Cloud Run Job alla prima esecuzione)
+# Step 3: Database Migration (Cloud Run Job)
 # Step 4: Deploy Cloud Run
 ```
 
-Per un deploy manuale di emergenza (senza pipeline):
-
-```bash
-bash configurations/deploy_prod.sh
-```
+> Non esiste uno script di deploy prod: la produzione è **solo** la pipeline CI/CD su merge in
+> `main`. Per un rollback vedi la sezione Rollback in [OPERAZIONI_GCP.md](OPERAZIONI_GCP.md).
 
 ---
 
@@ -273,11 +270,8 @@ gcloud run services describe backend-{app_name}-prod \
   --region=europe-west1 --project=myapp-prod \
   --format='value(status.url)'
 
-# Health check
+# Health check (verifica anche la connessione DB all'avvio via lifespan)
 curl https://<SERVICE_URL>/health
-
-# Health DB
-curl https://<SERVICE_URL>/health/db
 
 # Log in tempo reale
 gcloud logging read \

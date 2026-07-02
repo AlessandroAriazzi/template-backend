@@ -12,9 +12,8 @@ def initialize_firebase() -> None:
 
     # Locale: file JSON service account Firebase dev
     # Cloud Run: ADC automatiche
-    use_adc = (
-        settings.FIREBASE_CREDENTIALS_JSON is None
-        or not os.path.exists(settings.FIREBASE_CREDENTIALS_JSON)
+    use_adc = settings.FIREBASE_CREDENTIALS_JSON is None or not os.path.exists(
+        settings.FIREBASE_CREDENTIALS_JSON
     )
 
     if use_adc:

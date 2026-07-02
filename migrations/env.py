@@ -1,14 +1,30 @@
-import os
+import importlib
+import importlib.util
+import pkgutil
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+import src.features
 from src.config.settings import settings
 from src.shared.models.base import Base
 
-# Import tutti i modelli per l'autogenerate
-from src.features.items.models import Item  # noqa: F401
+
+def _import_feature_models() -> None:
+    """Importa ogni src/features/*/models.py così l'autogenerate vede tutte le tabelle.
+
+    Evita l'import manuale per ogni feature: aggiungere una feature con un models.py è
+    sufficiente. Le feature senza models.py (es. auth) sono semplicemente saltate.
+    """
+    for mod in pkgutil.iter_modules(src.features.__path__, "src.features."):
+        if mod.ispkg:
+            models_mod = f"{mod.name}.models"
+            if importlib.util.find_spec(models_mod) is not None:
+                importlib.import_module(models_mod)
+
+
+_import_feature_models()
 
 config = context.config
 fileConfig(config.config_file_name)
@@ -50,6 +66,8 @@ def run_migrations_offline() -> None:
             target_metadata=target_metadata,
             literal_binds=True,
             dialect_opts={"paramstyle": "named"},
+            compare_type=True,
+            compare_server_default=True,
         )
         with context.begin_transaction():
             context.run_migrations()
@@ -67,7 +85,12 @@ def run_migrations_online() -> None:
             poolclass=pool.NullPool,
         )
         with connectable.connect() as connection:
-            context.configure(connection=connection, target_metadata=target_metadata)
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                compare_type=True,
+                compare_server_default=True,
+            )
             with context.begin_transaction():
                 context.run_migrations()
     else:
@@ -77,7 +100,12 @@ def run_migrations_online() -> None:
 
         engine = create_engine("postgresql+pg8000://", creator=getconn, poolclass=pool.NullPool)
         with engine.connect() as connection:
-            context.configure(connection=connection, target_metadata=target_metadata)
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                compare_type=True,
+                compare_server_default=True,
+            )
             with context.begin_transaction():
                 context.run_migrations()
 

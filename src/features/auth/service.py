@@ -1,3 +1,5 @@
+from typing import Any
+
 import structlog
 
 from src.features.auth.schemas import TokenClaims, UserProfile
@@ -6,7 +8,7 @@ logger = structlog.get_logger()
 
 
 class AuthService:
-    def get_profile(self, claims: dict) -> UserProfile:
+    def get_profile(self, claims: dict[str, Any]) -> UserProfile:
         logger.info("auth.profile.get", uid=claims.get("uid"))
         return UserProfile(
             uid=claims["uid"],
@@ -14,7 +16,7 @@ class AuthService:
             display_name=claims.get("name"),
         )
 
-    def get_claims(self, claims: dict) -> TokenClaims:
+    def get_claims(self, claims: dict[str, Any]) -> TokenClaims:
         return TokenClaims(
             uid=claims["uid"],
             email=claims.get("email"),

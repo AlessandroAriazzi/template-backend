@@ -261,8 +261,11 @@ Ogni deploy esegue in sequenza: **build immagine → migrazione database (Cloud 
 1. Crea `src/features/nome-feature/` con i 6 file del pattern:
    `models.py`, `schemas.py`, `repository.py`, `service.py`, `router.py`, `dependencies.py`
 2. Registra il router in `src/api/router.py`
-3. Importa il modello in `migrations/env.py`
-4. Genera la migrazione: `uv run alembic revision --autogenerate -m "create nome_feature table"`
-5. Applica: `uv run alembic upgrade head`
+3. Genera la migrazione: `uv run alembic revision --autogenerate -m "create nome_feature table"`
+4. Applica: `uv run alembic upgrade head`
 
-Consulta `src/features/items/` come feature di riferimento.
+> Il modello **non** va importato a mano in `migrations/env.py`: l'autogenerate fa
+> auto-discovery di ogni `src/features/*/models.py`.
+
+Consulta `src/features/items/` come feature di riferimento — mostra il pattern completo con
+**paginazione** (`PaginatedResponse`) e **soft delete** (`SoftDeleteMixin`).

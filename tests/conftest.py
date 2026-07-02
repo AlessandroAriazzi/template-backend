@@ -1,8 +1,9 @@
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
-from unittest.mock import AsyncMock, MagicMock
 
 from src.app import create_app
 from src.config.database import engine, get_db
@@ -39,6 +40,7 @@ async def client(db):
 
 
 # --- CI fixtures (no Cloud SQL required) ---
+
 
 @pytest.fixture
 def mock_db():

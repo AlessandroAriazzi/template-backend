@@ -146,11 +146,15 @@ RUN uv sync --frozen --no-dev
 
 ```yaml
 - step: &run-tests
+    name: Lint, Typecheck & Tests
     caches:
       - uv
     script:
       - pip install --quiet uv
       - uv sync --frozen        # installa anche il gruppo dev
+      - uv run ruff check src/ tests/
+      - uv run ruff format --check src/ tests/
+      - uv run mypy src/
       - uv run pytest -v --tb=short
 ```
 

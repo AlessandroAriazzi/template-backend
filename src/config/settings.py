@@ -1,8 +1,8 @@
 import os
 from functools import lru_cache
-from typing import Optional
+from typing import Literal
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -12,26 +12,31 @@ class Settings(BaseSettings):
 
     # --- Database ---
     DB_USER: str
-    DB_PASS: Optional[str] = None  # Non richiesto in produzione (IAM DB Auth)
+    DB_PASS: str | None = None  # Non richiesto in produzione (IAM DB Auth)
     DB_NAME: str
 
     # --- Database locale opzionale ---
     # Se impostato bypassa il Cloud SQL Connector (solo sviluppo offline).
     # Non impostare mai su Cloud Run.
-    LOCAL_DB_URL: Optional[str] = None
+    LOCAL_DB_URL: str | None = None
 
     # --- Firebase ---
     # Path al JSON del service account Firebase (solo locale).
     # Su Cloud Run omettere: ADC automatiche.
-    FIREBASE_CREDENTIALS_JSON: Optional[str] = None
+    FIREBASE_CREDENTIALS_JSON: str | None = None
 
     # --- App ---
-    ENVIRONMENT: str = "development"
-    ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000", "http://localhost:8080"]
+    ENVIRONMENT: Literal["development", "production"] = "development"
+    ALLOWED_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://localhost:8080",
+    ]
 
-    class Config:
-        env_file = os.getenv("ENV_FILE", ".env.development")
-        case_sensitive = True
+    model_config = SettingsConfigDict(
+        env_file=os.getenv("ENV_FILE", ".env.development"),
+        case_sensitive=True,
+    )
 
     def is_production(self) -> bool:
         return self.ENVIRONMENT.lower() == "production"
@@ -40,7 +45,7 @@ class Settings(BaseSettings):
         return self.ENVIRONMENT.lower() == "development"
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
     return Settings()
 

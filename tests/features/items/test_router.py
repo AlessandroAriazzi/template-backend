@@ -6,7 +6,22 @@ from httpx import AsyncClient
 async def test_list_items_empty(client: AsyncClient):
     response = await client.get("/api/v1/items/")
     assert response.status_code == 200
-    assert response.json() == []
+    data = response.json()
+    assert data["items"] == []
+    assert data["total"] == 0
+    assert data["page"] == 1
+    assert data["page_size"] == 20
+    assert data["pages"] == 0
+
+
+@pytest.mark.asyncio
+async def test_list_items_invalid_page(client: AsyncClient):
+    # page_size oltre il limite → envelope errore unificato.
+    response = await client.get("/api/v1/items/?page_size=500")
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error"] == "VALIDATION_ERROR"
+    assert "details" in body
 
 
 @pytest.mark.asyncio
