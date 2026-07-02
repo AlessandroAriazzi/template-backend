@@ -1,0 +1,22 @@
+# Directory di lavoro Terraform (provider, moduli scaricati)
+.terraform/
+
+# State files — non committare mai lo state locale
+*.tfstate
+*.tfstate.backup
+
+# File di override (modifiche locali temporanee)
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# File con credenziali reali — NON committare mai
+*.tfvars.secrets
+*.auto.tfvars.secrets
+
+# Config backend con bucket reale — committa solo backend.hcl.example
+backend.hcl
+
+# Nota: terraform.tfvars usa placeholder ("your-project-id") ed è SICURO da committare.
+# Nota: .terraform.lock.hcl va committato per garantire versioni provider riproducibili.

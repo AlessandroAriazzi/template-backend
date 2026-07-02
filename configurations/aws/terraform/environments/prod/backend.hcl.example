@@ -1,0 +1,7 @@
+# Copia in backend.hcl e compila con il bucket/tabella creati da bootstrap_state.sh.
+#   cp backend.hcl.example backend.hcl
+#   terraform init -backend-config=backend.hcl
+bucket         = "your-account-tfstate"
+region         = "eu-west-1"
+dynamodb_table = "terraform-locks"
+encrypt        = true

@@ -1,0 +1,38 @@
+# Template pipeline Bitbucket per deploy su Azure (Container Apps).
+# Copiare il contenuto in bitbucket-pipelines.yml alla radice quando si usa Azure.
+# Richiede variabili repo: AZURE_CREDENTIALS (SP JSON), ACR_NAME, ACR_LOGIN_SERVER,
+# RESOURCE_GROUP, CONTAINER_APP, APP_NAME.
+image: mcr.microsoft.com/azure-cli:latest
+
+definitions:
+  caches:
+    uv: ~/.cache/uv
+  steps:
+    - step: &run-tests
+        name: Lint, Typecheck & Tests
+        image: python:3.12-slim
+        caches: [uv]
+        script:
+          - pip install --quiet uv
+          - uv sync --frozen --extra azure
+          - uv run ruff check src/ tests/
+          - uv run ruff format --check src/ tests/
+          - uv run mypy src/
+          - uv run pytest -v --tb=short
+
+    - step: &build-deploy
+        name: Build (ACR), Deploy Container App
+        script:
+          - export GIT_SHA=$(echo "$BITBUCKET_COMMIT" | cut -c1-7)
+          - az login --service-principal -u "$AZ_CLIENT_ID" -p "$AZ_CLIENT_SECRET" --tenant "$AZ_TENANT_ID"
+          - az acr build --registry "$ACR_NAME" --image "${APP_NAME}:${GIT_SHA}" --image "${APP_NAME}:latest" .
+          - az containerapp update --name "$CONTAINER_APP" --resource-group "$RESOURCE_GROUP" --image "${ACR_LOGIN_SERVER}/${APP_NAME}:${GIT_SHA}"
+
+pipelines:
+  pull-requests:
+    "**":
+      - step: *run-tests
+  branches:
+    main:
+      - step: *run-tests
+      - step: *build-deploy

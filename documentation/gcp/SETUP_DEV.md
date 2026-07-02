@@ -46,7 +46,7 @@ Abilita la fatturazione sul progetto dalla console GCP prima di continuare.
 
 ```bash
 # Apri il file da configurare
-nano configurations/terraform/environments/dev/terraform.tfvars
+nano configurations/gcp/terraform/environments/dev/terraform.tfvars
 ```
 
 Valori obbligatori da impostare:
@@ -74,7 +74,7 @@ Manca solo il bucket: crealo (con versioning) e passane il nome all'init.
 
 ```bash
 # Crea il bucket state con versioning (una tantum per progetto)
-cd configurations/terraform
+cd configurations/gcp/terraform
 bash bootstrap_state.sh myapp-dev europe-west1
 ```
 
@@ -92,8 +92,8 @@ terraform init -backend-config=backend.hcl
 
 ```bash
 # init già fatto al passo 3 (con -backend-config=backend.hcl)
-terraform -chdir=configurations/terraform/environments/dev plan   # verifica prima
-terraform -chdir=configurations/terraform/environments/dev apply
+terraform -chdir=configurations/gcp/terraform/environments/dev plan   # verifica prima
+terraform -chdir=configurations/gcp/terraform/environments/dev apply
 ```
 
 Terraform crea:
@@ -113,7 +113,7 @@ Questo script crea gli utenti PostgreSQL e popola i secret su Secret Manager.
 Va eseguito **una volta sola** per ogni nuovo ambiente.
 
 ```bash
-ENVIRONMENT=dev bash configurations/init_secrets.sh
+ENVIRONMENT=dev bash configurations/gcp/init_secrets.sh
 ```
 
 Lo script chiede interattivamente:
@@ -130,7 +130,7 @@ Al termine lo script salva tutte le credenziali su Secret Manager.
 ### 6. Primo deploy dev
 
 ```bash
-bash configurations/deploy_dev.sh
+bash configurations/gcp/deploy_dev.sh
 ```
 
 Lo script:
@@ -151,7 +151,7 @@ Avvia Cloud SQL Auth Proxy in background:
 
 ```bash
 # Ottieni il connection name dall'output Terraform
-CONN=$(terraform -chdir=configurations/terraform/environments/dev output -raw instance_connection_name)
+CONN=$(terraform -chdir=configurations/gcp/terraform/environments/dev output -raw instance_connection_name)
 
 cloud-sql-proxy "${CONN}" &
 PROXY_PID=$!
@@ -213,7 +213,7 @@ Dopo il setup iniziale, per ogni nuova feature:
 
 ```bash
 # Deploy nuova versione (esegue test automaticamente)
-bash configurations/deploy_dev.sh
+bash configurations/gcp/deploy_dev.sh
 
 # Se ci sono migration nuove
 cloud-sql-proxy "${CONN}" &

@@ -34,7 +34,7 @@ definitions:
           - export CLOUDBUILD_BUCKET=gs://<PROJECT_ID>-cloudbuild-prod
           - export IMAGE_NAME="${IMAGE_BASE_URL}/${SERVICE_NAME}"
           - export GIT_SHA=$(echo "${BITBUCKET_COMMIT}" | cut -c1-7)
-          - bash configurations/ci_gcloud_setup.sh
+          - bash configurations/gcp/ci_gcloud_setup.sh
           - >
             gcloud builds submit
             --tag="${IMAGE_NAME}:${GIT_SHA}"
@@ -58,7 +58,7 @@ definitions:
           - export MIGRATION_JOB=<MIGRATION_JOB>
           - export IMAGE_NAME="${IMAGE_BASE_URL}/${SERVICE_NAME}"
           - export GIT_SHA=$(echo "${BITBUCKET_COMMIT}" | cut -c1-7)
-          - bash configurations/ci_gcloud_setup.sh
+          - bash configurations/gcp/ci_gcloud_setup.sh
           - >
             gcloud run jobs update "${MIGRATION_JOB}"
             --image="${IMAGE_NAME}:${GIT_SHA}"
@@ -79,7 +79,7 @@ definitions:
           - export IMAGE_BASE_URL=<IMAGE_BASE_URL>
           - export IMAGE_NAME="${IMAGE_BASE_URL}/${SERVICE_NAME}"
           - export GIT_SHA=$(echo "${BITBUCKET_COMMIT}" | cut -c1-7)
-          - bash configurations/ci_gcloud_setup.sh
+          - bash configurations/gcp/ci_gcloud_setup.sh
           - >
             gcloud run deploy "${SERVICE_NAME}"
             --image="${IMAGE_NAME}:${GIT_SHA}"
