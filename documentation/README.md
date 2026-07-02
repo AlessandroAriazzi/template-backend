@@ -13,8 +13,11 @@ connessione DB; il codice di dominio non cambia mai.
 | **AWS** | `aws` | Cognito | ECS Fargate + ALB | RDS PostgreSQL | [aws/SETUP_DEV.md](aws/SETUP_DEV.md) · [aws/SETUP_PROD.md](aws/SETUP_PROD.md) |
 | **Azure** | `azure` | Entra External ID | Container Apps | PostgreSQL Flexible | [azure/SETUP_DEV.md](azure/SETUP_DEV.md) · [azure/SETUP_PROD.md](azure/SETUP_PROD.md) |
 
-Ogni provider cloud ha 4 guide con la stessa struttura: `SETUP_DEV`, `SETUP_PROD`,
-`OPERAZIONI_<cloud>` (runbook), `CICD_PIPELINE`.
+Ogni provider cloud ha guide interne con la stessa struttura: `SETUP_DEV`, `SETUP_PROD`,
+`OPERAZIONI_<cloud>` (runbook), `CICD_PIPELINE`. In più, `ARCHITETTURA_CLOUD.md` è un documento
+tecnico **client-facing** che descrive in dettaglio l'architettura cloud del provider (componenti,
+flussi, sicurezza, HA/DR, costi) — pensato come deliverable per il cliente finale:
+[gcp](gcp/ARCHITETTURA_CLOUD.md) · [aws](aws/ARCHITETTURA_CLOUD.md) · [azure](azure/ARCHITETTURA_CLOUD.md).
 
 ## Documenti trasversali
 
