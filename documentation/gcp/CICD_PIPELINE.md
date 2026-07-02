@@ -66,7 +66,8 @@ alembic upgrade head
 
 | File | Ruolo |
 |---|---|
-| `bitbucket-pipelines.yml` | Definizione della pipeline |
+| `bitbucket-pipelines.yml` | Definizione della pipeline (copiare da `configurations/gcp/bitbucket-pipelines.example.yml`; la root è neutra) |
+| `.gcloudignore` | Esclusioni upload Cloud Build — copiare da `configurations/gcp/.gcloudignore` a root (`gcloud builds submit` lo cerca in root; fallback `.gitignore`) |
 | `configurations/gcp/ci_gcloud_setup.sh` | Script condiviso: installa gcloud CLI e autentica SA CI/CD (usato dagli step pipeline) |
 | `configurations/gcp/deploy_dev.sh` | Deploy manuale ambiente dev (include test, esclude migrazione) |
 | `pyproject.toml` | Dipendenze dev (`pytest`, `ruff`, `mypy`, ...) in `[dependency-groups] dev` |

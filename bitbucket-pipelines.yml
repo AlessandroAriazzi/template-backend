@@ -1,8 +1,14 @@
 image: python:3.12-slim
 
 # =============================================================================
-# Valori GCP — sostituire i placeholder prima di abilitare la pipeline.
-# Vedi documentazione/CICD_PIPELINE.md per la tabella completa.
+# Pipeline NEUTRA — solo quality gate (lint + format + type + test).
+# La root del progetto è svincolata da ogni cloud provider (default local/on-prem).
+#
+# Per abilitare build & deploy su un cloud, copiare il template del provider:
+#   cp configurations/gcp/bitbucket-pipelines.example.yml   bitbucket-pipelines.yml
+#   cp configurations/aws/bitbucket-pipelines.example.yml   bitbucket-pipelines.yml
+#   cp configurations/azure/bitbucket-pipelines.example.yml bitbucket-pipelines.yml
+# e configurare le variabili repo (vedi documentation/<cloud>/CICD_PIPELINE.md).
 # =============================================================================
 
 definitions:
@@ -16,77 +22,12 @@ definitions:
         script:
           - pip install --quiet uv
           # --frozen: usa esattamente uv.lock (fallisce se non sincronizzato).
-          # Installa anche il gruppo dev (pytest, ruff, mypy...).
+          # Deps core (provider local): nessun SDK cloud richiesto per il gate.
           - uv sync --frozen
-          # Quality gate: lint + format + type prima dei test.
           - uv run ruff check src/ tests/
           - uv run ruff format --check src/ tests/
           - uv run mypy src/
           - uv run pytest -v --tb=short
-
-    - step: &build-push
-        name: Build & Push Docker
-        script:
-          - export PROJECT_ID=<PROJECT_ID>
-          - export REGION=<REGION>
-          - export SERVICE_NAME=<SERVICE_NAME>
-          - export IMAGE_BASE_URL=<IMAGE_BASE_URL>
-          - export CLOUDBUILD_BUCKET=gs://<PROJECT_ID>-cloudbuild-prod
-          - export IMAGE_NAME="${IMAGE_BASE_URL}/${SERVICE_NAME}"
-          - export GIT_SHA=$(echo "${BITBUCKET_COMMIT}" | cut -c1-7)
-          - bash configurations/gcp/ci_gcloud_setup.sh
-          - >
-            gcloud builds submit
-            --tag="${IMAGE_NAME}:${GIT_SHA}"
-            --region="${REGION}"
-            --gcs-source-staging-dir="${CLOUDBUILD_BUCKET}/_cloudbuild/source"
-            --gcs-log-dir="${CLOUDBUILD_BUCKET}/log"
-            --project="${PROJECT_ID}"
-          - >
-            gcloud artifacts docker tags add
-            "${IMAGE_NAME}:${GIT_SHA}"
-            "${IMAGE_NAME}:latest"
-            --project="${PROJECT_ID}"
-
-    - step: &run-migration
-        name: Database Migration
-        script:
-          - export PROJECT_ID=<PROJECT_ID>
-          - export REGION=<REGION>
-          - export SERVICE_NAME=<SERVICE_NAME>
-          - export IMAGE_BASE_URL=<IMAGE_BASE_URL>
-          - export MIGRATION_JOB=<MIGRATION_JOB>
-          - export IMAGE_NAME="${IMAGE_BASE_URL}/${SERVICE_NAME}"
-          - export GIT_SHA=$(echo "${BITBUCKET_COMMIT}" | cut -c1-7)
-          - bash configurations/gcp/ci_gcloud_setup.sh
-          - >
-            gcloud run jobs update "${MIGRATION_JOB}"
-            --image="${IMAGE_NAME}:${GIT_SHA}"
-            --region="${REGION}"
-            --project="${PROJECT_ID}"
-          - >
-            gcloud run jobs execute "${MIGRATION_JOB}"
-            --region="${REGION}"
-            --project="${PROJECT_ID}"
-            --wait
-
-    - step: &deploy-cloudrun
-        name: Deploy Cloud Run
-        script:
-          - export PROJECT_ID=<PROJECT_ID>
-          - export REGION=<REGION>
-          - export SERVICE_NAME=<SERVICE_NAME>
-          - export IMAGE_BASE_URL=<IMAGE_BASE_URL>
-          - export IMAGE_NAME="${IMAGE_BASE_URL}/${SERVICE_NAME}"
-          - export GIT_SHA=$(echo "${BITBUCKET_COMMIT}" | cut -c1-7)
-          - bash configurations/gcp/ci_gcloud_setup.sh
-          - >
-            gcloud run deploy "${SERVICE_NAME}"
-            --image="${IMAGE_NAME}:${GIT_SHA}"
-            --platform=managed
-            --region="${REGION}"
-            --project="${PROJECT_ID}"
-            --quiet
 
 pipelines:
   pull-requests:
@@ -96,6 +37,3 @@ pipelines:
   branches:
     main:
       - step: *run-tests
-      - step: *build-push
-      - step: *run-migration
-      - step: *deploy-cloudrun

@@ -1,0 +1,19 @@
+# Root neutra: questo file è l'equivalente AWS di .gcloudignore.
+# `export-ignore` esclude i path dagli archivi `git archive` — il deploy AWS
+# (configurations/aws/scripts/deploy.sh) impacchetta il sorgente con
+# `git archive HEAD` e lo carica su S3 → CodeBuild. Ciò che segue NON serve al
+# `docker build` dell'immagine, quindi viene tolto dall'archivio.
+#
+# NB: file git-nativo, neutro rispetto al cloud (attivo solo durante git archive).
+# .env / .env.* sono già esclusi perché git-ignored (mai versionati).
+# RESTANO nell'archivio: src/ Dockerfile pyproject.toml uv.lock migrations/ main.py alembic.ini
+
+tests/            export-ignore
+documentation/    export-ignore
+.claude/          export-ignore
+configurations/   export-ignore
+scripts/          export-ignore
+*.md              export-ignore
+.gitignore        export-ignore
+.gitattributes    export-ignore
+.dockerignore     export-ignore

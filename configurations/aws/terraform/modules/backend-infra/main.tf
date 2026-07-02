@@ -299,7 +299,9 @@ resource "aws_cloudwatch_log_group" "app" {
 
 # ── CodeBuild: build server-side dell'immagine (no docker locale) ─
 # Equivalente AWS di Cloud Build (GCP) / ACR Tasks (Azure). Legge il sorgente
-# da S3 (deploy.sh carica un archivio) e pusha su ECR via buildspec.yml.
+# da S3 (deploy.sh carica un archivio) e pusha su ECR. Il buildspec è inline
+# (vedi aws_codebuild_project.source.buildspec) così la root del progetto
+# resta neutra: nessun buildspec.yml a livello di repo.
 data "aws_iam_policy_document" "codebuild_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -389,9 +391,25 @@ resource "aws_codebuild_project" "main" {
   }
 
   source {
-    type      = "S3"
-    location  = "${aws_s3_bucket.codebuild_source.bucket}/source.zip"
-    buildspec = "buildspec.yml"
+    type     = "S3"
+    location = "${aws_s3_bucket.codebuild_source.bucket}/source.zip"
+    # Buildspec inline (root neutra: nessun buildspec.yml nel repo). Login ECR,
+    # docker build, push del tag IMAGE_TAG (da start-build) + latest.
+    buildspec = <<-EOT
+      version: 0.2
+      phases:
+        pre_build:
+          commands:
+            - IMAGE_TAG="$${IMAGE_TAG:-latest}"
+            - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$${ECR_URL%/*}"
+        build:
+          commands:
+            - docker build -t "$ECR_URL:$IMAGE_TAG" -t "$ECR_URL:latest" .
+        post_build:
+          commands:
+            - docker push "$ECR_URL:$IMAGE_TAG"
+            - docker push "$ECR_URL:latest"
+    EOT
   }
 
   logs_config {

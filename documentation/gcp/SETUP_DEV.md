@@ -129,6 +129,13 @@ Al termine lo script salva tutte le credenziali su Secret Manager.
 
 ### 6. Primo deploy dev
 
+> **Root neutra**: `.gcloudignore` vive in `configurations/gcp/`. Copialo in root prima del
+> primo build così `gcloud builds submit` esclude tests/config/docs dall'upload:
+> ```bash
+> cp configurations/gcp/.gcloudignore .gcloudignore
+> ```
+> Senza, gcloud fa fallback su `.gitignore` (funziona, upload più grande).
+
 ```bash
 bash configurations/gcp/deploy_dev.sh
 ```

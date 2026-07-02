@@ -10,8 +10,11 @@ connessione DB; il codice di dominio non cambia mai.
 |---|---|---|---|---|---|
 | **Locale / on-prem** | `local` | JWT HS256 (dev) | Uvicorn / Docker | Postgres (qualsiasi) | [local/SETUP_LOCAL.md](local/SETUP_LOCAL.md) |
 | **Google Cloud** | `gcp` | Firebase Auth | Cloud Run | Cloud SQL | [gcp/SETUP_DEV.md](gcp/SETUP_DEV.md) · [gcp/SETUP_PROD.md](gcp/SETUP_PROD.md) |
-| **AWS** | `aws` | Cognito | ECS Fargate + ALB | RDS PostgreSQL | [aws/SETUP.md](aws/SETUP.md) |
-| **Azure** | `azure` | Entra External ID | Container Apps | PostgreSQL Flexible | [azure/SETUP.md](azure/SETUP.md) |
+| **AWS** | `aws` | Cognito | ECS Fargate + ALB | RDS PostgreSQL | [aws/SETUP_DEV.md](aws/SETUP_DEV.md) · [aws/SETUP_PROD.md](aws/SETUP_PROD.md) |
+| **Azure** | `azure` | Entra External ID | Container Apps | PostgreSQL Flexible | [azure/SETUP_DEV.md](azure/SETUP_DEV.md) · [azure/SETUP_PROD.md](azure/SETUP_PROD.md) |
+
+Ogni provider cloud ha 4 guide con la stessa struttura: `SETUP_DEV`, `SETUP_PROD`,
+`OPERAZIONI_<cloud>` (runbook), `CICD_PIPELINE`.
 
 ## Documenti trasversali
 
@@ -27,6 +30,26 @@ connessione DB; il codice di dominio non cambia mai.
   Cloud SQL Connector per GCP. Stessa logica in `migrations/env.py`.
 - **Dipendenze** — core provider-agnostiche; SDK cloud negli extra `[gcp|aws|azure]` di
   `pyproject.toml`, importati lazy solo dal provider attivo.
+
+## Root neutra & build context per provider
+
+La **root del progetto è neutra** rispetto a ogni cloud (default `local`/on-prem): un fork appena
+clonato non contiene artefatti di provider a vista. La `bitbucket-pipelines.yml` a root è solo il
+**quality gate** (lint/format/type/test); per il deploy si copia il template del provider
+(`configurations/<cloud>/bitbucket-pipelines.example.yml`).
+
+Ogni cloud builda l'immagine **server-side** (nessun Docker locale) e usa il proprio meccanismo
+nativo per escludere file dal contesto caricato — non esistono `.awsignore`/`.acrignore`:
+
+| Provider | Tool build/upload | Ignore file |
+|---|---|---|
+| **local** | build Docker locale (opzionale) | `.dockerignore` |
+| **gcp** | `gcloud builds submit` (Cloud Build) | `.gcloudignore` — copiare da `configurations/gcp/` a root |
+| **aws** | `git archive` → S3 → CodeBuild | `.gitattributes` (`export-ignore`) a root |
+| **azure** | `az acr build` (ACR Tasks) | `.dockerignore` a root |
+
+`.env*` è sempre escluso (git-ignored, mai versionato). Dettagli in `.gitattributes` e
+`configurations/gcp/.gcloudignore`.
 
 ## Config per-provider (`configurations/`)
 

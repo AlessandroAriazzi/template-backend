@@ -35,6 +35,13 @@ Lavoro locale: prefissa i comandi che toccano DB/settings con
 Quality gate CI (`bitbucket-pipelines.yml`): ruff check + ruff format --check + mypy + pytest.
 **Prima di dire "fatto": ruff, mypy e pytest devono passare.**
 
+**Root neutra**: la radice è svincolata dal cloud (default `local`/on-prem). `bitbucket-pipelines.yml`
+a root = solo quality gate; il deploy per-cloud si abilita copiando `configurations/<cloud>/bitbucket-pipelines.example.yml`.
+Build immagine sempre server-side; l'ignore del contesto è nativo per provider (non esistono
+`.awsignore`/`.acrignore`): gcp `.gcloudignore` (in `configurations/gcp/`, da copiare a root),
+aws `.gitattributes` (`export-ignore`, root), azure `.dockerignore` (root). Buildspec AWS è inline
+nel modulo Terraform (nessun `buildspec.yml` nel repo).
+
 ## Architettura a layer
 
 ```
