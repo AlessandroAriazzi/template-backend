@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import (
 from src.config.settings import settings
 
 
+# >>> provider:gcp
 def _build_gcp_engine() -> AsyncEngine:
     """Engine GCP via Cloud SQL Connector (import lazy: solo con provider=gcp)."""
     import asyncpg
@@ -58,6 +59,9 @@ def _build_gcp_engine() -> AsyncEngine:
     )
 
 
+# <<< provider:gcp
+
+
 def _build_engine() -> AsyncEngine:
     """Costruisce l'engine async in base al provider.
 
@@ -73,8 +77,10 @@ def _build_engine() -> AsyncEngine:
             pool_pre_ping=True,
         )
 
+    # >>> provider:gcp
     if settings.CLOUD_PROVIDER == "gcp":
         return _build_gcp_engine()
+    # <<< provider:gcp
 
     raise RuntimeError(
         f"DATABASE_URL non impostato e CLOUD_PROVIDER='{settings.CLOUD_PROVIDER}' "
