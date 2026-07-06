@@ -32,15 +32,55 @@ fileConfig(config.config_file_name)
 target_metadata = Base.metadata
 
 
-def _get_sync_url() -> str:
-    if settings.database_url:
-        # Migrazioni sincrone: psycopg2 al posto di asyncpg (local/aws/azure/on-prem)
-        return settings.database_url.replace(
-            "postgresql+asyncpg://", "postgresql+psycopg2://"
-        )
+def _sync_url_from_database_url() -> str:
+    # Migrazioni sincrone: psycopg2 al posto di asyncpg (local/aws/azure/on-prem)
+    assert settings.database_url is not None
+    return settings.database_url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
 
+
+def _configure_and_run(connection) -> None:
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        compare_server_default=True,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_migrations_offline() -> None:
+    if settings.database_url:
+        context.configure(
+            url=_sync_url_from_database_url(),
+            target_metadata=target_metadata,
+            literal_binds=True,
+            dialect_opts={"paramstyle": "named"},
+            compare_type=True,
+            compare_server_default=True,
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+    # >>> provider:gcp
+    raise RuntimeError("Offline mode non supportato con Cloud SQL Connector (GCP)")
+    # <<< provider:gcp
+
+
+def run_migrations_online() -> None:
+    if settings.database_url:
+        connectable = engine_from_config(
+            {"sqlalchemy.url": _sync_url_from_database_url()},
+            prefix="sqlalchemy.",
+            poolclass=pool.NullPool,
+        )
+        with connectable.connect() as connection:
+            _configure_and_run(connection)
+        return
+    # >>> provider:gcp
     # GCP: Cloud SQL Connector sincrono con pg8000
     from google.cloud.sql.connector import Connector, IPTypes
+    from sqlalchemy import create_engine
 
     connector = Connector()
 
@@ -55,59 +95,10 @@ def _get_sync_url() -> str:
             ip_type=ip_type,
         )
 
-    return None, getconn  # type: ignore[return-value]
-
-
-def run_migrations_offline() -> None:
-    url = _get_sync_url()
-    if isinstance(url, str):
-        context.configure(
-            url=url,
-            target_metadata=target_metadata,
-            literal_binds=True,
-            dialect_opts={"paramstyle": "named"},
-            compare_type=True,
-            compare_server_default=True,
-        )
-        with context.begin_transaction():
-            context.run_migrations()
-    else:
-        raise RuntimeError("Offline mode non supportato con Cloud SQL Connector")
-
-
-def run_migrations_online() -> None:
-    sync_url = _get_sync_url()
-
-    if isinstance(sync_url, str):
-        connectable = engine_from_config(
-            {"sqlalchemy.url": sync_url},
-            prefix="sqlalchemy.",
-            poolclass=pool.NullPool,
-        )
-        with connectable.connect() as connection:
-            context.configure(
-                connection=connection,
-                target_metadata=target_metadata,
-                compare_type=True,
-                compare_server_default=True,
-            )
-            with context.begin_transaction():
-                context.run_migrations()
-    else:
-        # Cloud SQL Connector sincrono
-        _, getconn = sync_url
-        from sqlalchemy import create_engine
-
-        engine = create_engine("postgresql+pg8000://", creator=getconn, poolclass=pool.NullPool)
-        with engine.connect() as connection:
-            context.configure(
-                connection=connection,
-                target_metadata=target_metadata,
-                compare_type=True,
-                compare_server_default=True,
-            )
-            with context.begin_transaction():
-                context.run_migrations()
+    engine = create_engine("postgresql+pg8000://", creator=getconn, poolclass=pool.NullPool)
+    with engine.connect() as connection:
+        _configure_and_run(connection)
+    # <<< provider:gcp
 
 
 if context.is_offline_mode():

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     # Alias retro-compatibile: se impostato viene usato come DATABASE_URL.
     LOCAL_DB_URL: str | None = None
 
+    # >>> provider:gcp
     # --- GCP (opzionali: richiesti solo se CLOUD_PROVIDER=gcp) ---
     PROJECT_ID: str | None = None
     INSTANCE_CONNECTION_NAME: str | None = None  # es. project:region:sqldb-app-dev
@@ -31,12 +32,16 @@ class Settings(BaseSettings):
     DB_NAME: str | None = None
     # Path al JSON del service account Firebase (solo locale). Su Cloud Run: ADC.
     FIREBASE_CREDENTIALS_JSON: str | None = None
+    # <<< provider:gcp
 
+    # >>> provider:aws
     # --- AWS (richiesti se CLOUD_PROVIDER=aws) ---
     AWS_REGION: str | None = None
     COGNITO_USER_POOL_ID: str | None = None
     COGNITO_CLIENT_ID: str | None = None  # audience atteso nel token
+    # <<< provider:aws
 
+    # >>> provider:azure
     # --- Azure (richiesti se CLOUD_PROVIDER=azure) ---
     # Entra External ID (CIAM). AZURE_TENANT_ID può essere il GUID del tenant
     # oppure il nome del tenant External ID (es. "contoso").
@@ -44,13 +49,16 @@ class Settings(BaseSettings):
     AZURE_CLIENT_ID: str | None = None  # audience atteso nel token
     # Override opzionale dell'issuer/authority OIDC (per External ID / B2C custom).
     AZURE_AUTHORITY: str | None = None
+    # <<< provider:azure
 
+    # >>> provider:local
     # --- Local / on-prem (richiesti se CLOUD_PROVIDER=local) ---
     # Segreto per firmare/verificare i JWT di sviluppo (HS256).
     LOCAL_JWT_SECRET: str | None = None
     LOCAL_JWT_ALGORITHM: str = "HS256"
     LOCAL_JWT_ISSUER: str = "local-dev"
     LOCAL_JWT_AUDIENCE: str = "local-dev"
+    # <<< provider:local
 
     # --- App ---
     ENVIRONMENT: Literal["development", "production"] = "development"
@@ -86,6 +94,9 @@ class Settings(BaseSettings):
         provider = self.CLOUD_PROVIDER
         missing: list[str] = []
 
+        # Rami provider indipendenti (standalone `if`, non `elif`) così l'eject
+        # può rimuoverne uno qualsiasi senza rompere la catena.
+        # >>> provider:gcp
         if provider == "gcp":
             # DB: o Cloud SQL Connector (INSTANCE_CONNECTION_NAME + DB_*) o DATABASE_URL.
             if not self.database_url:
@@ -97,7 +108,9 @@ class Settings(BaseSettings):
                     missing.append("DB_NAME (o DATABASE_URL)")
             if not self.PROJECT_ID:
                 missing.append("PROJECT_ID")
-        elif provider == "aws":
+        # <<< provider:gcp
+        # >>> provider:aws
+        if provider == "aws":
             if not self.database_url:
                 missing.append("DATABASE_URL")
             if not self.AWS_REGION:
@@ -106,18 +119,23 @@ class Settings(BaseSettings):
                 missing.append("COGNITO_USER_POOL_ID")
             if not self.COGNITO_CLIENT_ID:
                 missing.append("COGNITO_CLIENT_ID")
-        elif provider == "azure":
+        # <<< provider:aws
+        # >>> provider:azure
+        if provider == "azure":
             if not self.database_url:
                 missing.append("DATABASE_URL")
             if not self.AZURE_TENANT_ID:
                 missing.append("AZURE_TENANT_ID")
             if not self.AZURE_CLIENT_ID:
                 missing.append("AZURE_CLIENT_ID")
-        elif provider == "local":
+        # <<< provider:azure
+        # >>> provider:local
+        if provider == "local":
             if not self.database_url:
                 missing.append("DATABASE_URL")
             if not self.LOCAL_JWT_SECRET:
                 missing.append("LOCAL_JWT_SECRET")
+        # <<< provider:local
 
         if missing:
             raise ValueError(

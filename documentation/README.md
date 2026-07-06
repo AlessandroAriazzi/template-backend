@@ -54,6 +54,31 @@ nativo per escludere file dal contesto caricato — non esistono `.awsignore`/`.
 `.env*` è sempre escluso (git-ignored, mai versionato). Dettagli in `.gitattributes` e
 `configurations/gcp/.gcloudignore`.
 
+## Specializzare a un solo provider (eject)
+
+Il template è multi-cloud a runtime, ma un progetto reale sceglie **un** cloud. Lo script
+di eject specializza il repo e rimuove tutto ciò che riguarda gli altri provider:
+
+```bash
+uv run python scripts/select_cloud.py <gcp|aws|azure|local> [--dry-run] [--yes]
+```
+
+- **`--dry-run`** stampa il piano (cosa verrebbe eliminato/editato) senza toccare nulla.
+- Operazione **one-way e distruttiva**: committa prima. Chiede conferma (salta con `--yes`).
+- **`local` è sempre mantenuto** come modalità dev offline (si tiene `target` + `local`);
+  con target `local` si rimuovono i tre cloud.
+- Fa: elimina `configurations/<altri>` + `documentation/<altri>` + i moduli auth degli altri
+  (`firebase/cognito/entra`, e `jwks.py` se restano solo gcp/local), strippa i blocchi
+  provider nei file condivisi, riduce `CloudProvider`/`.env.example` al provider scelto,
+  copia la pipeline di deploy del provider a root, poi `ruff format` + `uv lock`.
+- Post-eject rivedi a mano le prose multi-provider in `README.md` / `CLAUDE.md` /
+  `documentation/README.md` (le tabelle vengono ridotte in automatico).
+
+**Marker sentinella**: i blocchi provider-specifici nei file condivisi sono delimitati da
+`# >>> provider:<cloud>` … `# <<< provider:<cloud>` (commento nativo del file). Lo script
+rimuove i blocchi non tenuti e poi i marker rimasti. Aggiungendo codice provider-specifico,
+avvolgilo negli stessi marker.
+
 ## Config per-provider (`configurations/`)
 
 ```
