@@ -1,48 +1,52 @@
-# Backend Template — FastAPI + SQLAlchemy + GCP
+# Backend Template — FastAPI multi-cloud (GCP / AWS / Azure / on-prem)
 
-Template backend Python per progetti Cloud Run su Google Cloud Platform.
-Architettura a domini verticali, autenticazione Firebase, database Cloud SQL PostgreSQL,
-infrastruttura come codice con Terraform.
+Template backend Python **svincolato dal cloud provider**. Forkalo e usalo su Google Cloud,
+AWS, Azure o **puramente in locale/on-premise**. Il codice di dominio non cambia mai: una sola
+env var, **`CLOUD_PROVIDER`** (`gcp` | `aws` | `azure` | `local`), seleziona auth e connessione
+DB. Architettura a domini verticali, infrastruttura come codice con Terraform per ogni cloud.
 
 ---
 
-## Stack
+## Matrice provider
+
+| `CLOUD_PROVIDER` | Auth | Compute | Database | IaC |
+|---|---|---|---|---|
+| `local` | JWT HS256 (dev) | Uvicorn / Docker | Postgres (qualsiasi) | docker-compose |
+| `gcp` | Firebase Auth | Cloud Run | Cloud SQL | Terraform |
+| `aws` | Cognito | ECS Fargate + ALB | RDS PostgreSQL | Terraform |
+| `azure` | Entra External ID | Container Apps | PostgreSQL Flexible | Terraform |
+
+## Stack comune (tutti i provider)
 
 | Layer | Tecnologia |
 |---|---|
 | Framework | FastAPI 0.111+ (async) |
 | ORM | SQLAlchemy 2.0 async |
-| Database | PostgreSQL su Cloud SQL |
-| Connessione DB | Cloud SQL Python Connector |
+| Database | PostgreSQL |
 | Migrazioni | Alembic |
-| Autenticazione | Firebase Admin SDK (JWT) |
+| Auth | astrazione `src/core/auth/` (verifica JWT/JWKS) |
 | Validazione | Pydantic 2.x |
-| Logging | structlog (JSON su Cloud Run) |
+| Logging | structlog |
 | Runtime | Uvicorn / Gunicorn |
-| Dipendenze | uv + `pyproject.toml` + `uv.lock` |
-| Infrastruttura GCP | Cloud Run, Cloud Build, Artifact Registry, Secret Manager |
-| Infrastruttura (IaC) | Terraform (modulo `backend-infra`, ambienti dev/prod) |
+| Dipendenze | uv + `pyproject.toml` (extra `gcp`/`aws`/`azure`) |
 | CI/CD | Bitbucket Pipelines |
 
 ---
 
 ## Da dove iniziare — ordine di lettura della documentazione
 
-Tutta la documentazione di dettaglio è in [`documentation/`](documentation/). Leggila in
-quest'ordine per orientarti:
+Tutta la documentazione di dettaglio è in [`documentation/`](documentation/):
 
 | # | File | Quando leggerlo |
 |---|---|---|
-| 1 | **`README.md`** (questo) | Panoramica, struttura repo, quick start. |
-| 2 | [`documentation/BACKEND_STACK_GCP.md`](documentation/BACKEND_STACK_GCP.md) | Capire **come è fatto**: stack, architettura a domini, flusso richiesta, scelte GCP. |
-| 3 | [`documentation/UV_PYPROJECT.md`](documentation/UV_PYPROJECT.md) | Gestione dipendenze quotidiana: uv, `pyproject.toml`, `uv.lock`. |
-| 4 | [`documentation/SETUP_DEV.md`](documentation/SETUP_DEV.md) | **Primo provisioning** dell'ambiente dev (Terraform + secret). |
-| 5 | [`documentation/SETUP_PROD.md`](documentation/SETUP_PROD.md) | Provisioning ambiente prod (VPC, IP privato, HA, backup). |
-| 6 | [`documentation/OPERAZIONI_GCP.md`](documentation/OPERAZIONI_GCP.md) | Reference operativa: backend state, secret, deploy, troubleshooting GCP. |
-| 7 | [`documentation/CICD_PIPELINE.md`](documentation/CICD_PIPELINE.md) | Pipeline CI/CD: test → build → migrazione → deploy. |
+| 1 | **`README.md`** (questo) | Panoramica, matrice provider, quick start. |
+| 2 | [`documentation/README.md`](documentation/README.md) | Indice: scegli il provider e il relativo setup. |
+| 3 | [`documentation/ARCHITECTURE.md`](documentation/ARCHITECTURE.md) | Capire **come è fatto**: stack, astrazione multi-cloud, architettura a domini, flusso richiesta. |
+| 4 | [`documentation/UV_PYPROJECT.md`](documentation/UV_PYPROJECT.md) | Gestione dipendenze: uv, `pyproject.toml`, extra per-provider. |
+| 5 | Setup del tuo provider | [local](documentation/local/SETUP_LOCAL.md) · [gcp](documentation/gcp/SETUP_DEV.md) · [aws](documentation/aws/SETUP.md) · [azure](documentation/azure/SETUP.md) |
 
-**Percorso minimo per sviluppare in locale**: 1 → 3 → [Quick start](#quick-start-per-nuovi-sviluppatori).
-**Percorso per chi fa il provisioning GCP**: 1 → 2 → 4 (→ 5 per prod) → 6.
+**Percorso minimo (locale/on-prem)**: 1 → 3 → [local/SETUP_LOCAL.md](documentation/local/SETUP_LOCAL.md).
+**Percorso cloud**: 1 → 2 → 3 → setup del provider scelto.
 
 ---
 
@@ -50,107 +54,53 @@ quest'ordine per orientarti:
 
 ```
 ├── main.py                     # Entry point (espone l'app a Gunicorn/Uvicorn)
-├── pyproject.toml              # Dipendenze runtime + gruppo dev + config tool
+├── pyproject.toml              # Dipendenze core + extra gcp/aws/azure + config tool
 ├── uv.lock                     # Lock versioni esatte (committato, riproducibile)
-├── Dockerfile                  # Multi-stage build (uv) per Cloud Run
+├── Dockerfile                  # Multi-stage build (uv) — usato da tutti i provider
 ├── alembic.ini                 # Configurazione Alembic
-├── bitbucket-pipelines.yml     # Pipeline CI/CD
-├── .env.example                # Template variabili d'ambiente (placeholder)
-├── .dockerignore / .gcloudignore / .gitignore   # Esclusioni build/deploy/git
+├── bitbucket-pipelines.yml     # Pipeline CI/CD (GCP; template aws/azure in configurations/)
 │
 ├── src/
 │   ├── app.py                  # Factory create_app() + lifespan + middleware
-│   ├── config/                 # settings, database (engine async), firebase
-│   ├── core/                   # Infrastruttura HTTP: security, exceptions, dependencies
+│   ├── config/                 # settings (selettore CLOUD_PROVIDER), database (engine async)
+│   ├── core/                   # Infrastruttura HTTP: exceptions, middleware, dependencies
+│   │   └── auth/               # Astrazione auth: firebase/cognito/entra/local + factory
 │   ├── shared/                 # Modelli base, schemi e utility condivisi
-│   ├── features/               # Domini verticali
-│   │   ├── auth/
-│   │   └── items/              # Feature di riferimento (pattern completo)
+│   ├── features/               # Domini verticali (auth, items)
 │   └── api/                    # Router aggregatore /api/v1
 │
 ├── migrations/                 # Alembic — env.py + versions/ (versioning schema DB)
 ├── tests/                      # pytest + pytest-asyncio (unit + integration)
-│
-├── scripts/
-│   ├── check_db.py             # Verifica connessione DB
-│   └── seed_data.py            # Popola DB con dati di test
+├── scripts/                    # check_db.py, seed_data.py
 │
 ├── configurations/
-│   ├── deploy_dev.sh           # Deploy manuale su Cloud Run DEV (build → migra → deploy)
-│   ├── init_secrets.sh         # Post-Terraform: utenti DB, permessi SQL, valori secret
-│   ├── ci_gcloud_setup.sh      # Autenticazione gcloud usata dalla pipeline CI/CD
-│   └── terraform/
-│       ├── bootstrap_state.sh  # Crea il bucket GCS per lo state (con versioning)
-│       ├── modules/
-│       │   └── backend-infra/  # Modulo riusabile: VPC, Cloud SQL, SA, Secrets, AR, GCS
-│       │       ├── main.tf
-│       │       ├── variables.tf
-│       │       └── outputs.tf
-│       └── environments/
-│           ├── dev/            # main.tf, variables.tf, terraform.tfvars, backend.hcl.example
-│           └── prod/           # idem (VPC, IP privato, HA, backup, CI/CD SA)
+│   ├── local/                  # docker-compose Postgres + .env.local + make_dev_token.py
+│   ├── gcp/                    # terraform + script gcloud (Cloud Run, Cloud SQL, Secret Mgr)
+│   ├── aws/                    # terraform + script (ECS Fargate, RDS, Cognito, ECR)
+│   └── azure/                  # terraform + script (Container Apps, Postgres, ACR, Entra)
+│       # ogni cloud: terraform/{modules/backend-infra, environments/{dev,prod}} + scripts/
 │
-└── documentation/              # Documentazione di dettaglio (vedi ordine di lettura sopra)
+└── documentation/              # local/ gcp/ aws/ azure/ + ARCHITECTURE.md + README indice
 ```
 
-> **Nota infrastruttura**: il provisioning è interamente **Terraform**. Gli script bash
-> legacy (`setup_dev/`, `setup_prod/`) sono stati rimossi. Il deploy di **prod** non è uno
-> script ma la **pipeline CI/CD** (merge su `main`); `deploy_dev.sh` resta per il deploy
-> manuale di dev.
+> **Infrastruttura**: uno stack **Terraform** per cloud (`configurations/<provider>/terraform`),
+> pattern modulo unico flag-driven + ambienti dev/prod. L'ambiente `local` usa docker-compose.
 
 ---
 
-## Setup infrastruttura GCP
+## Setup infrastruttura (per provider)
 
-Gestita con **Terraform** (VPC, Cloud SQL, Service Account, Artifact Registry, Secret Manager).
-Eseguire **una sola volta** per ambiente. Guida passo-passo: [`SETUP_DEV.md`](documentation/SETUP_DEV.md) / [`SETUP_PROD.md`](documentation/SETUP_PROD.md).
+Il provisioning è **una tantum** per ambiente. Ogni cloud ha la sua guida passo-passo:
 
-### Prerequisiti
-
-- [Terraform >= 1.5](https://developer.hashicorp.com/terraform/install)
-- [uv](https://docs.astral.sh/uv/) — `curl -LsSf https://astral.sh/uv/install.sh | sh`
-- `gcloud auth login` e `gcloud auth application-default login`
-- `cloud-sql-proxy` — [installazione](https://cloud.google.com/sql/docs/postgres/sql-proxy)
-- `psql` — `brew install libpq` (macOS) o `apt install postgresql-client` (Linux)
-
-### Flusso di provisioning (dev)
-
-```bash
-# 1. Compila i placeholder in configurations/terraform/environments/dev/terraform.tfvars
-#    (project_id, app_name, db_name, region, ...)
-
-# 2. Crea il bucket GCS per lo state Terraform (con versioning) e configura il backend
-cd configurations/terraform
-bash bootstrap_state.sh your-project-id europe-west1
-cd environments/dev
-cp backend.hcl.example backend.hcl          # imposta bucket = "your-project-id-tfstate"
-terraform init -backend-config=backend.hcl
-
-# 3. Crea VPC, Cloud SQL, SA, Artifact Registry, Secret Manager (struttura)
-terraform plan          # verifica prima
-terraform apply
-
-# 4. Init secrets: utenti DB, permessi SQL, valori in Secret Manager
-cd -                    # torna alla root del progetto
-ENVIRONMENT=dev bash configurations/init_secrets.sh
-```
-
-> Stessa sequenza per **prod** sostituendo `dev` con `prod`. In prod il bucket state è
-> obbligatorio e separato da quello Cloud Build (vedi `SETUP_PROD.md`).
-
-### Cosa crea Terraform vs init_secrets.sh
-
-| Risorsa | Terraform | init_secrets.sh |
+| Provider | Guida | Sintesi |
 |---|---|---|
-| VPC, subnet, VPC peering (prod) | ✅ | — |
-| Cloud SQL instance + database | ✅ | — |
-| Service Account + IAM bindings | ✅ | — |
-| Artifact Registry + GCS bucket | ✅ | — |
-| Secret Manager (struttura vuota) | ✅ | — |
-| Utenti PostgreSQL (owner, app) | — | ✅ |
-| Permessi SQL (GRANT, DEFAULT PRIVILEGES) | — | ✅ |
-| Valori dei secret | — | ✅ |
-| IAM Cloud Run Service Agent (VPC egress prod) | — | ✅ |
+| **Locale/on-prem** | [local/SETUP_LOCAL.md](documentation/local/SETUP_LOCAL.md) | `docker compose up` + `.env.local` + migrazioni. Nessun cloud. |
+| **GCP** | [gcp/SETUP_DEV.md](documentation/gcp/SETUP_DEV.md) · [gcp/SETUP_PROD.md](documentation/gcp/SETUP_PROD.md) | Terraform (VPC, Cloud SQL, SA, Secret Mgr) + `init_secrets.sh`. |
+| **AWS** | [aws/SETUP.md](documentation/aws/SETUP.md) | Terraform (VPC, RDS, ECS Fargate+ALB, Cognito, ECR, Secrets Mgr). |
+| **Azure** | [azure/SETUP.md](documentation/azure/SETUP.md) | Terraform (Container Apps, Postgres Flexible, ACR, Entra, Key Vault). |
+
+Prerequisiti comuni: [uv](https://docs.astral.sh/uv/), Docker. Per i cloud: Terraform ≥ 1.5 +
+la CLI del provider (`gcloud` / `aws` / `az`). Dettagli nella guida del provider.
 
 ---
 
@@ -176,36 +126,31 @@ git push -u origin main
 
 ---
 
-## Quick start per nuovi sviluppatori
+## Quick start (locale, nessun cloud)
 
 ```bash
-# 1. Clona la repo del progetto
-git clone <url-repo-progetto>
-cd nome-progetto
+# 1. Clona e installa le dipendenze core (nessun SDK cloud richiesto)
+git clone <url-repo-progetto> && cd nome-progetto
+uv sync                       # uv: curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# 2. Installa dipendenze da uv.lock (crea il venv .venv e lo popola)
-#    uv: curl -LsSf https://astral.sh/uv/install.sh | sh
-uv sync --frozen
+# 2. Avvia PostgreSQL locale
+docker compose -f configurations/local/docker-compose.yml up -d
 
-# 3. Copia e compila il file di configurazione
-cp .env.example .env.development
-# Apri .env.development e compila i valori (chiedi al team lead i segreti DEV)
+# 3. Migrazioni + server (env già pronto in configurations/local/.env.local)
+ENV_FILE=configurations/local/.env.local uv run alembic upgrade head
+ENV_FILE=configurations/local/.env.local uv run uvicorn main:app --reload --port 8000
 
-# 4. Autentica con Google Cloud (per Cloud SQL Connector e Firebase ADC)
-gcloud auth application-default login
-
-# 5. Applica le migrazioni Alembic sul DB di DEV
-uv run alembic upgrade head
-
-# 6. Avvia il backend in sviluppo
-uv run uvicorn main:app --reload --port 8000
+# 4. Token di test + chiamata autenticata
+TOKEN=$(ENV_FILE=configurations/local/.env.local uv run python configurations/local/scripts/make_dev_token.py)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/auth/me
 ```
 
-Backend disponibile su: `http://localhost:8000`
-Swagger UI: `http://localhost:8000/docs`
+Backend su `http://localhost:8000` · Swagger UI su `/docs`. Guida completa:
+[local/SETUP_LOCAL.md](documentation/local/SETUP_LOCAL.md). Per un cloud, imposta
+`CLOUD_PROVIDER` e segui la guida del provider.
 
-> `uv run <comando>` esegue il comando dentro il venv `.venv` senza doverlo attivare.
-> In alternativa attiva il venv una volta: `source .venv/bin/activate`.
+> `uv run <comando>` esegue nel venv `.venv` senza attivarlo. La prima migrazione genera lo
+> schema: `alembic revision --autogenerate -m "initial schema"` (vedi guida locale).
 
 ---
 
@@ -247,12 +192,18 @@ uv lock --upgrade-package <pacchetto>
 
 ## Deploy
 
-| Ambiente | Come | Dettagli |
-|---|---|---|
-| **DEV** | `bash configurations/deploy_dev.sh` | Deploy manuale. Legge la configurazione dagli output Terraform (nessun placeholder da modificare). |
-| **PROD** | Pipeline CI/CD (merge su `main`) | Vedi [`CICD_PIPELINE.md`](documentation/CICD_PIPELINE.md). |
+Deploy manuale per ogni cloud (legge la config dagli output Terraform):
 
-Ogni deploy esegue in sequenza: **build immagine → migrazione database (Cloud Run Job) → deploy servizio**. Se la migrazione fallisce, il deploy si blocca. I segreti vengono letti automaticamente da Secret Manager.
+| Provider | Comando |
+|---|---|
+| **GCP** | `bash configurations/gcp/deploy_dev.sh` (prod: pipeline su `main`, vedi [gcp/CICD_PIPELINE.md](documentation/gcp/CICD_PIPELINE.md)) |
+| **AWS** | `ENVIRONMENT=dev bash configurations/aws/scripts/deploy.sh` |
+| **Azure** | `ENVIRONMENT=dev bash configurations/azure/scripts/deploy.sh` |
+
+Flusso comune: **build immagine → migrazione DB → deploy servizio**. Se la migrazione fallisce,
+il deploy si blocca. I segreti (es. `DATABASE_URL`) sono iniettati dal secret store del cloud
+(Secret Manager / Secrets Manager / Key Vault). Template pipeline per-cloud in
+`configurations/<provider>/`.
 
 ---
 

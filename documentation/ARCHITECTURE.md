@@ -6,6 +6,32 @@
 
 ---
 
+## ☁️ Backend multi-cloud (svincolato dal provider)
+
+Il backend è **cloud-agnostic**: il codice di dominio (`core`, `shared`, `features`) non
+dipende da alcun provider. Una sola env var, **`CLOUD_PROVIDER`** (`gcp` | `aws` | `azure` |
+`local`), seleziona a runtime due sole strategie:
+
+| Concern | `local` / on-prem | `gcp` | `aws` | `azure` |
+|---|---|---|---|---|
+| **Auth** (`src/core/auth/`) | JWT HS256 dev | Firebase | Cognito | Entra External ID |
+| **DB** (`src/config/database.py`) | `DATABASE_URL` | Cloud SQL Connector | RDS (`DATABASE_URL`) | Postgres Flexible (`DATABASE_URL`) |
+| **IaC** | docker-compose | Terraform | Terraform | Terraform |
+| **Compute** | Uvicorn/Docker | Cloud Run | ECS Fargate + ALB | Container Apps |
+
+Tutti i provider auth normalizzano i claims in `{uid, email, name, email_verified}`, quindi
+`src/features/auth/` è identico ovunque. Un fork può girare **puramente locale/on-prem** senza
+alcun cloud.
+
+- Setup per provider: `documentation/{local,gcp,aws,azure}/`.
+- Indice e scelta del provider: `documentation/README.md`.
+- Aggiungere una feature: skill `/add-feature`.
+
+Le sezioni seguenti descrivono l'architettura comune; i riferimenti a Firebase/Cloud SQL
+valgono per il provider **GCP** e hanno l'equivalente negli altri provider (vedi tabella).
+
+---
+
 ## 📋 Indice
 
 1. [Stack Tecnologico](#-stack-tecnologico)
@@ -302,7 +328,7 @@ repository.
 
 #### Terraform
 Tutto il provisioning GCP (VPC, Cloud SQL, Service Account, Artifact Registry, Secret Manager)
-è **Infrastructure as Code** in un modulo riusabile (`configurations/terraform/modules/backend-infra/`)
+è **Infrastructure as Code** in un modulo riusabile (`configurations/<provider>/terraform/modules/backend-infra/`)
 chiamato da due ambienti (`environments/dev/`, `environments/prod/`). Dettagli in
 `SETUP_DEV.md` / `SETUP_PROD.md` / `OPERAZIONI_GCP.md`.
 

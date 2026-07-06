@@ -1,5 +1,10 @@
 # Controlla cosa viene caricato su Cloud Build da `gcloud builds submit`.
 # Docker applica poi .dockerignore sopra il contesto caricato.
+#
+# La root del progetto è neutra: quando si adotta GCP, copiare questo file in
+# root (`cp configurations/gcp/.gcloudignore .gcloudignore`) — gcloud lo cerca
+# nella radice del sorgente. Senza, fa fallback su .gitignore (funziona, upload
+# più grande perché non esclude tests/ configurations/ documentation/).
 
 # Git
 .git

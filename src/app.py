@@ -11,8 +11,8 @@ from sqlalchemy import text
 
 from src.api.router import api_router
 from src.config.database import engine
-from src.config.firebase import initialize_firebase
 from src.config.settings import settings
+from src.core.auth import get_auth_provider
 from src.core.exception_handlers import (
     app_error_handler,
     unhandled_error_handler,
@@ -46,8 +46,12 @@ def _configure_logging() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     _configure_logging()
-    initialize_firebase()
-    logger.info("app.startup", environment=settings.ENVIRONMENT)
+    get_auth_provider().initialize()
+    logger.info(
+        "app.startup",
+        environment=settings.ENVIRONMENT,
+        cloud_provider=settings.CLOUD_PROVIDER,
+    )
 
     async with engine.connect() as conn:
         await conn.execute(text("SELECT 1"))

@@ -1,0 +1,52 @@
+# Template pipeline Bitbucket per deploy su AWS (ECS Fargate).
+# Build server-side con CodeBuild: nessun Docker nella pipeline.
+# Copiare il contenuto in bitbucket-pipelines.yml alla radice quando si usa AWS.
+# Richiede variabili repo: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION,
+# CODEBUILD_PROJECT, CODEBUILD_SOURCE_BUCKET, ECS_CLUSTER, ECS_SERVICE.
+image: python:3.12-slim
+
+definitions:
+  caches:
+    uv: ~/.cache/uv
+  steps:
+    - step: &run-tests
+        name: Lint, Typecheck & Tests
+        caches: [uv]
+        script:
+          - pip install --quiet uv
+          - uv sync --frozen --extra aws
+          - uv run ruff check src/ tests/
+          - uv run ruff format --check src/ tests/
+          - uv run mypy src/
+          - uv run pytest -v --tb=short
+
+    - step: &build-deploy
+        name: Build (CodeBuild) & Deploy ECS
+        script:
+          - pip install --quiet awscli
+          - export GIT_SHA=$(echo "$BITBUCKET_COMMIT" | cut -c1-7)
+          # Sorgente su S3 → CodeBuild builda e pusha su ECR (server-side, no docker qui)
+          - git archive --format=zip -o source.zip HEAD
+          - aws s3 cp source.zip "s3://${CODEBUILD_SOURCE_BUCKET}/source.zip" --region "$AWS_REGION"
+          - >
+            BUILD_ID=$(aws codebuild start-build --project-name "$CODEBUILD_PROJECT"
+            --environment-variables-override "name=IMAGE_TAG,value=${GIT_SHA},type=PLAINTEXT"
+            --region "$AWS_REGION" --query 'build.id' --output text)
+          - |
+            while true; do
+              S=$(aws codebuild batch-get-builds --ids "$BUILD_ID" --region "$AWS_REGION" --query 'builds[0].buildStatus' --output text)
+              [ "$S" = "SUCCEEDED" ] && break
+              [ "$S" = "IN_PROGRESS" ] && sleep 10 && continue
+              echo "build failed: $S"; exit 1
+            done
+          # Migrazione one-off (RunTask) prima del deploy — vedi scripts/run_migration.sh
+          - aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment --region "$AWS_REGION"
+
+pipelines:
+  pull-requests:
+    "**":
+      - step: *run-tests
+  branches:
+    main:
+      - step: *run-tests
+      - step: *build-deploy

@@ -69,7 +69,7 @@ Per eseguire `terraform apply` e `init_secrets.sh` l'account gcloud deve avere s
 ### Struttura directory
 
 ```
-configurations/terraform/
+configurations/gcp/terraform/
 ├── modules/
 │   └── backend-infra/          # Modulo riusabile — non modificare direttamente
 │       ├── main.tf             # Risorse GCP (Cloud SQL, VPC, SA, Secrets, AR, GCS)
@@ -104,7 +104,7 @@ Tutte le risorse seguono la convenzione `{tipo}-{app_name}-{environment}`:
 
 ### Variabili configurabili (terraform.tfvars)
 
-#### Variabili dev (`configurations/terraform/environments/dev/terraform.tfvars`)
+#### Variabili dev (`configurations/gcp/terraform/environments/dev/terraform.tfvars`)
 
 | Variabile | Tipo | Obbligatorio | Default modulo | Descrizione |
 |---|---|---|---|---|
@@ -116,7 +116,7 @@ Tutte le risorse seguono la convenzione `{tipo}-{app_name}-{environment}`:
 | `office_ip` | string | no | `""` | IP ufficio per whitelist Cloud SQL (es. `203.0.113.10`) |
 | `attachments_bucket_name` | string | no | `""` | Nome bucket GCS allegati — vuoto = non creato |
 
-#### Variabili prod (`configurations/terraform/environments/prod/terraform.tfvars`)
+#### Variabili prod (`configurations/gcp/terraform/environments/prod/terraform.tfvars`)
 
 | Variabile | Tipo | Obbligatorio | Default | Descrizione |
 |---|---|---|---|---|
@@ -162,7 +162,7 @@ Lo stato è quindi sempre remoto e con lock nativo GCS.
 
 ```bash
 # Crea bucket dedicato allo stato (con versioning + uniform access + no public)
-cd configurations/terraform
+cd configurations/gcp/terraform
 bash bootstrap_state.sh your-project-id europe-west1
 
 # Imposta il bucket e inizializza
@@ -248,12 +248,12 @@ In Cloud Run la firma avviene automaticamente tramite le credenziali del SA — 
 
 ```bash
 # Prima volta (o dopo aver modificato terraform.tfvars)
-terraform -chdir=configurations/terraform/environments/dev init
-terraform -chdir=configurations/terraform/environments/dev plan
-terraform -chdir=configurations/terraform/environments/dev apply
+terraform -chdir=configurations/gcp/terraform/environments/dev init
+terraform -chdir=configurations/gcp/terraform/environments/dev plan
+terraform -chdir=configurations/gcp/terraform/environments/dev apply
 
 # Verificare gli output dopo apply
-terraform -chdir=configurations/terraform/environments/dev output
+terraform -chdir=configurations/gcp/terraform/environments/dev output
 ```
 
 ---
@@ -267,8 +267,8 @@ terraform -chdir=configurations/terraform/environments/dev output
 ### Uso
 
 ```bash
-ENVIRONMENT=dev  bash configurations/init_secrets.sh
-ENVIRONMENT=prod bash configurations/init_secrets.sh
+ENVIRONMENT=dev  bash configurations/gcp/init_secrets.sh
+ENVIRONMENT=prod bash configurations/gcp/init_secrets.sh
 ```
 
 ### Cosa fa, step by step
@@ -276,9 +276,9 @@ ENVIRONMENT=prod bash configurations/init_secrets.sh
 #### Step 1 — Legge output Terraform
 
 ```bash
-INSTANCE_NAME=$(terraform -chdir="configurations/terraform/environments/${ENVIRONMENT}" output -raw instance_name)
-INSTANCE_CONNECTION_NAME=$(terraform -chdir="configurations/terraform/environments/${ENVIRONMENT}" output -raw instance_connection_name)
-SA_EMAIL=$(terraform -chdir="configurations/terraform/environments/${ENVIRONMENT}" output -raw service_account_email)
+INSTANCE_NAME=$(terraform -chdir="configurations/gcp/terraform/environments/${ENVIRONMENT}" output -raw instance_name)
+INSTANCE_CONNECTION_NAME=$(terraform -chdir="configurations/gcp/terraform/environments/${ENVIRONMENT}" output -raw instance_connection_name)
+SA_EMAIL=$(terraform -chdir="configurations/gcp/terraform/environments/${ENVIRONMENT}" output -raw service_account_email)
 ```
 
 Se `terraform apply` non è stato completato, lo script esce con errore esplicito.
@@ -444,7 +444,7 @@ Ogni volta che si vuole deployare una nuova versione del codice in development. 
 ### Uso
 
 ```bash
-bash configurations/deploy_dev.sh
+bash configurations/gcp/deploy_dev.sh
 ```
 
 Nessun placeholder da modificare — la configurazione viene letta automaticamente da `terraform output`.
@@ -452,7 +452,7 @@ Nessun placeholder da modificare — la configurazione viene letta automaticamen
 ### Come legge la configurazione
 
 ```bash
-TERRAFORM_DIR="configurations/terraform/environments/dev"
+TERRAFORM_DIR="configurations/gcp/terraform/environments/dev"
 
 PROJECT_ID=$(terraform -chdir="${TERRAFORM_DIR}" output -raw project_id)
 REGION=$(terraform -chdir="${TERRAFORM_DIR}" output -raw region)
@@ -646,45 +646,45 @@ gcloud run deploy "backend-${APP_NAME}-prod" \
 
 ```bash
 # 1. Configura terraform.tfvars
-nano configurations/terraform/environments/dev/terraform.tfvars
+nano configurations/gcp/terraform/environments/dev/terraform.tfvars
 # Imposta: project_id, app_name, db_name
 
 # 2. Crea bucket tfstate (con versioning) e configura backend.hcl
-cd configurations/terraform && bash bootstrap_state.sh your-project-id europe-west1 && cd -
-cp configurations/terraform/environments/dev/backend.hcl.example terraform/environments/dev/backend.hcl
+cd configurations/gcp/terraform && bash bootstrap_state.sh your-project-id europe-west1 && cd -
+cp configurations/gcp/terraform/environments/dev/backend.hcl.example terraform/environments/dev/backend.hcl
 # Imposta bucket = "your-project-id-tfstate" in backend.hcl
 
 # 3. Inizializza e applica Terraform
-terraform -chdir=configurations/terraform/environments/dev init -backend-config=backend.hcl
-terraform -chdir=configurations/terraform/environments/dev plan
-terraform -chdir=configurations/terraform/environments/dev apply
+terraform -chdir=configurations/gcp/terraform/environments/dev init -backend-config=backend.hcl
+terraform -chdir=configurations/gcp/terraform/environments/dev plan
+terraform -chdir=configurations/gcp/terraform/environments/dev apply
 
 # 4. Setup iniziale secret e utenti DB (una tantum)
-ENVIRONMENT=dev bash configurations/init_secrets.sh
+ENVIRONMENT=dev bash configurations/gcp/init_secrets.sh
 
 # 5. Primo deploy
-bash configurations/deploy_dev.sh
+bash configurations/gcp/deploy_dev.sh
 ```
 
 ### Setup prod
 
 ```bash
 # 1. Configura terraform.tfvars
-nano configurations/terraform/environments/prod/terraform.tfvars
+nano configurations/gcp/terraform/environments/prod/terraform.tfvars
 # Imposta: project_id, app_name, db_name, subnet_range
 
 # 2. Crea bucket tfstate (obbligatorio per prod, con versioning) e configura backend.hcl
-cd configurations/terraform && bash bootstrap_state.sh your-project-id-prod europe-west1 && cd -
-cp configurations/terraform/environments/prod/backend.hcl.example terraform/environments/prod/backend.hcl
+cd configurations/gcp/terraform && bash bootstrap_state.sh your-project-id-prod europe-west1 && cd -
+cp configurations/gcp/terraform/environments/prod/backend.hcl.example terraform/environments/prod/backend.hcl
 # Imposta bucket = "your-project-id-prod-tfstate" in backend.hcl
 
 # 3. Inizializza e applica Terraform
-terraform -chdir=configurations/terraform/environments/prod init -backend-config=backend.hcl
-terraform -chdir=configurations/terraform/environments/prod plan
-terraform -chdir=configurations/terraform/environments/prod apply
+terraform -chdir=configurations/gcp/terraform/environments/prod init -backend-config=backend.hcl
+terraform -chdir=configurations/gcp/terraform/environments/prod plan
+terraform -chdir=configurations/gcp/terraform/environments/prod apply
 
 # 4. Setup iniziale secret e utenti DB (una tantum)
-ENVIRONMENT=prod bash configurations/init_secrets.sh
+ENVIRONMENT=prod bash configurations/gcp/init_secrets.sh
 
 # 5. Configura Bitbucket Pipelines (placeholder + GCLOUD_SA_KEY) — vedi SETUP_PROD.md
 # 6. Primo deploy: merge su main → la pipeline CI/CD builda, migra e deploya
@@ -706,7 +706,7 @@ ENVIRONMENT=prod bash configurations/init_secrets.sh
 ### `❌ Output Terraform non disponibili`
 
 ```
-Esegui prima: terraform -chdir=configurations/terraform/environments/dev apply
+Esegui prima: terraform -chdir=configurations/gcp/terraform/environments/dev apply
 ```
 
 Terraform apply non è stato completato, oppure si sta eseguendo lo script dalla directory sbagliata. Verificare di essere nella root del repository.
@@ -775,7 +775,7 @@ Error: Resource precondition failed
 In prod, office_ip è obbligatorio quando enable_public_ip = true.
 ```
 
-In `configurations/terraform/environments/prod/terraform.tfvars`, `enable_public_ip = true` con `office_ip = ""`. Soluzioni:
+In `configurations/gcp/terraform/environments/prod/terraform.tfvars`, `enable_public_ip = true` con `office_ip = ""`. Soluzioni:
 1. Impostare `office_ip = "tuo-ip-pubblico"` (preferibile)
 2. Lasciare `enable_public_ip = false` e usare Cloud SQL Auth Proxy (raccomandato in prod)
 

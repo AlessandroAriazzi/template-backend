@@ -33,13 +33,13 @@ target_metadata = Base.metadata
 
 
 def _get_sync_url() -> str:
-    if settings.LOCAL_DB_URL:
-        # Sostituisce asyncpg con psycopg2 per le migrazioni sincrone
-        return settings.LOCAL_DB_URL.replace(
+    if settings.database_url:
+        # Migrazioni sincrone: psycopg2 al posto di asyncpg (local/aws/azure/on-prem)
+        return settings.database_url.replace(
             "postgresql+asyncpg://", "postgresql+psycopg2://"
         )
 
-    # Cloud SQL Connector sincrono con pg8000
+    # GCP: Cloud SQL Connector sincrono con pg8000
     from google.cloud.sql.connector import Connector, IPTypes
 
     connector = Connector()

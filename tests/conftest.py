@@ -1,3 +1,14 @@
+import os
+
+# Env di default per l'import offline (settings ha validazione per-provider).
+# Impostato prima di qualsiasi import da `src`. I test di integrazione che
+# aprono una connessione reale richiedono comunque un DB raggiungibile.
+os.environ.setdefault("CLOUD_PROVIDER", "local")
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/app_test"
+)
+os.environ.setdefault("LOCAL_JWT_SECRET", "test-secret-do-not-use-in-prod")
+
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

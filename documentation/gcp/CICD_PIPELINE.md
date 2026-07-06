@@ -10,7 +10,7 @@ feature branch → PR verso main-dev → merge → PR verso main → approvazion
 
 Nessun deploy manuale è necessario per produzione: basta fare merge su `main` con PR approvata.
 Non esiste uno script di deploy prod: la produzione è **solo** la pipeline su merge in `main`.
-`configurations/deploy_dev.sh` resta per i deploy manuali in **development**.
+`configurations/gcp/deploy_dev.sh` resta per i deploy manuali in **development**.
 
 ---
 
@@ -42,7 +42,7 @@ Se un qualsiasi step fallisce, il pipeline si ferma e i successivi non vengono e
 
 ## deploy_dev.sh — Flusso sviluppo locale
 
-`configurations/deploy_dev.sh` è lo script per deploy manuali sull'ambiente **development**.
+`configurations/gcp/deploy_dev.sh` è lo script per deploy manuali sull'ambiente **development**.
 Non include migrazione database (che va eseguita separatamente con `alembic upgrade head`).
 
 ```
@@ -66,13 +66,14 @@ alembic upgrade head
 
 | File | Ruolo |
 |---|---|
-| `bitbucket-pipelines.yml` | Definizione della pipeline |
-| `configurations/ci_gcloud_setup.sh` | Script condiviso: installa gcloud CLI e autentica SA CI/CD (usato dagli step pipeline) |
-| `configurations/deploy_dev.sh` | Deploy manuale ambiente dev (include test, esclude migrazione) |
+| `bitbucket-pipelines.yml` | Definizione della pipeline (copiare da `configurations/gcp/bitbucket-pipelines.example.yml`; la root è neutra) |
+| `.gcloudignore` | Esclusioni upload Cloud Build — copiare da `configurations/gcp/.gcloudignore` a root (`gcloud builds submit` lo cerca in root; fallback `.gitignore`) |
+| `configurations/gcp/ci_gcloud_setup.sh` | Script condiviso: installa gcloud CLI e autentica SA CI/CD (usato dagli step pipeline) |
+| `configurations/gcp/deploy_dev.sh` | Deploy manuale ambiente dev (include test, esclude migrazione) |
 | `pyproject.toml` | Dipendenze dev (`pytest`, `ruff`, `mypy`, ...) in `[dependency-groups] dev` |
 | `tests/` | Suite di test |
-| `configurations/terraform/modules/backend-infra/` | Modulo Terraform con SA CI/CD |
-| `configurations/terraform/environments/prod/` | Ambiente prod con `enable_cicd_sa = true` |
+| `configurations/gcp/terraform/modules/backend-infra/` | Modulo Terraform con SA CI/CD |
+| `configurations/gcp/terraform/environments/prod/` | Ambiente prod con `enable_cicd_sa = true` |
 
 ---
 
@@ -184,7 +185,7 @@ uv run pytest --cov=src --cov-report=term-missing
 ### 1. Applicare Terraform
 
 ```bash
-terraform -chdir=configurations/terraform/environments/prod apply
+terraform -chdir=configurations/gcp/terraform/environments/prod apply
 ```
 
 Crea il SA `cicd-bitbucket` con tutti i permessi necessari.
@@ -193,12 +194,12 @@ Crea il SA `cicd-bitbucket` con tutti i permessi necessari.
 
 Ottenere l'email del SA CI/CD dall'output Terraform:
 ```bash
-terraform -chdir=configurations/terraform/environments/prod output -raw cicd_sa_email
+terraform -chdir=configurations/gcp/terraform/environments/prod output -raw cicd_sa_email
 ```
 
 ```bash
 gcloud iam service-accounts keys create key.json \
-  --iam-account=$(terraform -chdir=configurations/terraform/environments/prod output -raw cicd_sa_email) \
+  --iam-account=$(terraform -chdir=configurations/gcp/terraform/environments/prod output -raw cicd_sa_email) \
   --project=<PROJECT_ID>
 
 base64 -i key.json | tr -d '\n'

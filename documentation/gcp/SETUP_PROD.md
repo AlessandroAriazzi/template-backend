@@ -49,7 +49,7 @@ Abilita la fatturazione sul progetto dalla console GCP prima di continuare.
 ### 2. Configura terraform.tfvars
 
 ```bash
-nano configurations/terraform/environments/prod/terraform.tfvars
+nano configurations/gcp/terraform/environments/prod/terraform.tfvars
 ```
 
 Valori obbligatori:
@@ -79,7 +79,7 @@ nel blocco `terraform` (`prefix = "backend-infra/prod"`). Crea il bucket dedicat
 
 ```bash
 # Bucket state dedicato (separato da quello Cloud Build)
-cd configurations/terraform
+cd configurations/gcp/terraform
 bash bootstrap_state.sh myapp-prod europe-west1
 ```
 
@@ -97,8 +97,8 @@ terraform init -backend-config=backend.hcl
 
 ```bash
 # init già fatto al passo 3 (con -backend-config=backend.hcl)
-terraform -chdir=configurations/terraform/environments/prod plan   # verifica prima
-terraform -chdir=configurations/terraform/environments/prod apply
+terraform -chdir=configurations/gcp/terraform/environments/prod plan   # verifica prima
+terraform -chdir=configurations/gcp/terraform/environments/prod apply
 ```
 
 Terraform crea:
@@ -116,7 +116,7 @@ Terraform crea:
 Verifica gli output al termine:
 
 ```bash
-terraform -chdir=configurations/terraform/environments/prod output
+terraform -chdir=configurations/gcp/terraform/environments/prod output
 ```
 
 ---
@@ -127,7 +127,7 @@ Questo script crea gli utenti PostgreSQL, configura i permessi e popola i secret
 Va eseguito **una volta sola** per ogni nuovo ambiente.
 
 ```bash
-ENVIRONMENT=prod bash configurations/init_secrets.sh
+ENVIRONMENT=prod bash configurations/gcp/init_secrets.sh
 ```
 
 Lo script chiede interattivamente:
@@ -162,7 +162,7 @@ Nel file `bitbucket-pipelines.yml` alla radice del repo, sostituire tutti i `<..
 Per leggere i valori dall'output Terraform:
 
 ```bash
-terraform -chdir=configurations/terraform/environments/prod output artifact_registry_url
+terraform -chdir=configurations/gcp/terraform/environments/prod output artifact_registry_url
 # → europe-west1-docker.pkg.dev/myapp-prod/backend-myapp-prod
 
 # SERVICE_NAME = backend-{app_name}-prod
@@ -173,7 +173,7 @@ terraform -chdir=configurations/terraform/environments/prod output artifact_regi
 
 ```bash
 # Ottieni email SA CI/CD dall'output Terraform
-CICD_SA=$(terraform -chdir=configurations/terraform/environments/prod output -raw cicd_sa_email)
+CICD_SA=$(terraform -chdir=configurations/gcp/terraform/environments/prod output -raw cicd_sa_email)
 echo "SA CI/CD: ${CICD_SA}"
 
 # Genera key
@@ -225,7 +225,7 @@ Se vuoi anticipare la migration prima del primo deploy pipeline, usa Cloud SQL A
 
 ```bash
 # Connection name dall'output Terraform
-CONN=$(terraform -chdir=configurations/terraform/environments/prod output -raw instance_connection_name)
+CONN=$(terraform -chdir=configurations/gcp/terraform/environments/prod output -raw instance_connection_name)
 
 # In prod l'istanza è su IP privato — serve accesso VPN/bastion o usare il proxy via IAM
 cloud-sql-proxy "${CONN}" &

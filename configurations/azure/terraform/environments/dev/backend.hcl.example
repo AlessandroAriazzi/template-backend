@@ -1,0 +1,6 @@
+# Copia in backend.hcl e compila con lo storage creato da bootstrap_state.sh.
+#   cp backend.hcl.example backend.hcl
+#   terraform init -backend-config=backend.hcl
+resource_group_name  = "rg-tfstate"
+storage_account_name = "yourtfstate"
+container_name       = "tfstate"
